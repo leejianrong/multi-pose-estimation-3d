@@ -4,7 +4,7 @@ Vertical increments. Each ends in something you can demonstrate. Slice 1 confron
 
 ## V1: One avatar, three views, 3D skeleton
 
-**Status (2026-11-24):** built; targets not met (MPJPE ~106 mm vs 80, ~3–5 FPS vs 10 live, 13–46 of 80–120 frames with 3D). Blocked on a human-like avatar (MP3D-9, `docs/avatar-handoff.md`).
+**Status (2026-12-05):** built; with the human-like avatar (MP3D-9) headless MPJPE is 28 mm vs 80 and 80 of 80 frames have 3D. Still failing: per-node FPS ~5 vs 10 in headless (software GL) runs, to be measured under MP3D-8.
 
 **Delivers:** R0 (partial), R1 (partial), R2 (partial), R3 (single person), R9 (partial)
 

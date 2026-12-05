@@ -55,7 +55,7 @@ Geometry, camera poses, thresholds and sculpture seeds live in `config/` (`room.
 ## Docs
 
 - [PLAN.md](PLAN.md), [SLICES.md](SLICES.md), [QUESTIONS.md](QUESTIONS.md) and the [ADRs](docs/adr/): what and why.
-- [docs/avatar-handoff.md](docs/avatar-handoff.md): swapping in a human-like avatar (needs Blender).
+- [docs/avatar-handoff.md](docs/avatar-handoff.md): swapping the avatar and verifying the swap (no Blender needed).
 - [ASSETS.md](ASSETS.md): licence ledger for every asset and model.
 
 ## Contributing

@@ -1,25 +1,13 @@
-# Avatar handoff (MP3D-9): continue on a machine with Blender
+# Swapping the avatar
 
-State at handoff: the V1 pipeline runs end to end on branch `v1` (PR #5, draft). The placeholder
-avatar (CesiumMan, cartoon robot) limits the measurement: YOLOX misses it in a fraction of frames and
-MPJPE is about 100 mm offline against an 80 mm target. A human-like avatar should fix most of this.
+Status: MP3D-9 is done. The sim uses the Quaternius Superhero Male (Universal Base Characters,
+CC0) walking the `Walk_Loop` clip from the Universal Animation Library (CC0). Both share one
+65-joint rig, so three.js binds the clip to the character by bone name and **no Blender step is
+needed**. Everything is set in `config/room.json` (`avatar.path`, `avatar.animation_path`,
+`avatar.clip`).
 
-## What to do
-
-1. Get the CC0 packs from Quaternius (manual itch.io click-through, glTF versions):
-   - Universal Base Characters: https://quaternius.com/packs/universalbasecharacters.html
-   - Universal Animation Library: https://quaternius.com/packs/universalanimationlibrary.html
-2. In Blender: import one character and the walk (or jog) clip, bind them (the packs share a
-   humanoid rig), and export a single `.glb` with the animation embedded.
-   Prefer a realistic-proportion adult with a face and clothing that contrasts with the floor.
-3. Save as `assets/avatars/<name>.glb`, add a row to `ASSETS.md` (source, CC0, URL, date), and run
-   `make check-assets`.
-4. Point `config/room.json` `avatar.path` at it.
-5. Make `app/src/sim.ts` work with the new rig. Everything avatar-specific is in two places:
-   - `BONES` (joint node names for shoulders, elbows, wrists, hips, knees, ankles, toes), and
-   - `resolveSides()` (which named side is anatomical left, and which way the avatar faces).
-   Set `avatar.shoulder_to_ankle_m` to about 1.4, or remove the rescale if the model is already 1.7 m.
-   The ground-truth left/right check below is how you know it is right.
+To use a different character, it must keep the same joint names, or `BONES` and `resolveSides()`
+in `app/src/sim.ts` need updating. Add a row per file to `ASSETS.md`, then verify as below.
 
 ## How to check it
 
