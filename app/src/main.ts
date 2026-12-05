@@ -35,7 +35,7 @@ async function main(): Promise<void> {
   const sculptures = specs.map(buildSculpture);
   for (const o of sculptures) sim.scene.add(o.mesh);
   const zones = new ZoneTracker();
-  await sim.load(`/repo/${cfg.avatar.path}`);
+  await sim.load(`/repo/${cfg.avatar.path}`, `/repo/${cfg.avatar.animation_path}`, cfg.avatar.clip);
   const streamer = new Streamer(calibs, cfg.services.nodes, host);
   const dash = new Dashboard(root, sim.scene, calibs.map((c) => c.id), !scenario);
 

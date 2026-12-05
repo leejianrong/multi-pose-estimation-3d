@@ -1,6 +1,6 @@
 import type { GtSkeleton, Person3D } from "./types";
 
-/** COCO-17 joints the CesiumMan rig can supply ground truth for: shoulders to ankles. */
+/** COCO-17 joints the avatar rig can supply ground truth for: shoulders to ankles. */
 export const EVAL_JOINTS = [5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16];
 
 export function mpjpe(gt: GtSkeleton, est: Person3D["joints"]): number | null {
