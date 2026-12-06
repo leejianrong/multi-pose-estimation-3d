@@ -99,9 +99,15 @@ def main() -> None:
     ap.add_argument("--calibration", required=True, help="calibration JSON for this camera")
     ap.add_argument("--host", default="127.0.0.1")
     ap.add_argument("--port", type=int, required=True)
-    ap.add_argument("--det-interval", type=int, default=1)
+    ap.add_argument("--det-interval", type=int, default=3)
     ap.add_argument("--threads", type=int, default=4, help="ONNX Runtime threads for this node")
-    ap.add_argument("--det-score", type=float, default=0.4)
+    ap.add_argument(
+        "--det-score",
+        type=float,
+        default=0.4,
+        help="no effect with the humanart YOLOX-tiny ONNX: NMS is in the graph and rtmlib "
+        "hard-codes a 0.3 cut-off, so scores cannot be thresholded here",
+    )
     args = ap.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(message)s")
     calib = load(args.calibration)
