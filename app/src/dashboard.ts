@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
-import { median, mpjpe, percentile } from "./metrics";
+import { median, mpjpe, percentile, ratePerSec, StageStats, type StageSummary } from "./metrics";
 import type { ZoneEvent } from "./proximity";
 import type { GtSkeleton, Pose2D, Skeleton3D } from "./types";
 
@@ -19,6 +19,16 @@ export interface Report {
   node_ms: Record<string, Record<string, number>>;
   e2e_ms_median: number | null;
   e2e_ms_p95: number | null;
+  /** Frames captured per second over the whole run (browser render + encode bound). */
+  send_fps: number;
+  /** Poses received per second per node over the whole run. */
+  node_fps_run: Record<string, number>;
+  /** Median/p95 per stage over the whole run: browser, per node, fusion. */
+  stage_ms: {
+    browser: Record<string, StageSummary>;
+    nodes: Record<string, Record<string, StageSummary>>;
+    fusion: Record<string, StageSummary>;
+  };
   zone_events: ZoneEvent[];
   last_gt?: GtSkeleton;
   gt_by_frame: Record<number, GtSkeleton>;
@@ -59,6 +69,12 @@ export class Dashboard {
   private e2e: number[] = [];
   private fpsTimes = new Map<string, number[]>();
   private nodeMs = new Map<string, Record<string, number>>();
+  private nodeStats = new Map<string, StageStats>();
+  private poseTimes = new Map<string, number[]>();
+  private fusionStats = new StageStats();
+  /** Set by main: the streamer's browser-side timings and capture timestamps. */
+  browserStats = new StageStats();
+  captureTimes: number[] = [];
   private stats: HTMLElement;
   private lastGt?: GtSkeleton;
   private zoneEvents: ZoneEvent[] = [];
@@ -118,6 +134,11 @@ export class Dashboard {
     while (times.length && now - times[0] > 3000) times.shift();
     this.fpsTimes.set(p.camera_id, times);
     this.nodeMs.set(p.camera_id, p.timings_ms);
+    if (!this.nodeStats.has(p.camera_id)) this.nodeStats.set(p.camera_id, new StageStats());
+    this.nodeStats.get(p.camera_id)!.addAll(p.timings_ms);
+    const all = this.poseTimes.get(p.camera_id) ?? [];
+    all.push(now);
+    this.poseTimes.set(p.camera_id, all);
     const tile = this.tiles.get(p.camera_id);
     const bm = this.bitmaps.get(p.camera_id)?.get(p.frame_id);
     if (!tile || !bm) return;
@@ -133,6 +154,7 @@ export class Dashboard {
 
   onSkeleton(s: Skeleton3D, sentAtMs?: number): void {
     this.skeletons++;
+    this.fusionStats.addAll(s.timings_ms);
     if (sentAtMs !== undefined) this.e2e.push(performance.now() - sentAtMs);
     const person = s.people[0];
     setLines(this.estLines, person?.joints ?? null);
@@ -161,6 +183,13 @@ export class Dashboard {
       node_ms: Object.fromEntries(this.nodeMs),
       e2e_ms_median: median(this.e2e),
       e2e_ms_p95: percentile(this.e2e, 95),
+      send_fps: ratePerSec(this.captureTimes),
+      node_fps_run: Object.fromEntries([...this.poseTimes].map(([id, t]) => [id, ratePerSec(t)])),
+      stage_ms: {
+        browser: this.browserStats.summary(),
+        nodes: Object.fromEntries([...this.nodeStats].map(([id, st]) => [id, st.summary()])),
+        fusion: this.fusionStats.summary(),
+      },
       zone_events: this.zoneEvents,
       last_gt: this.lastGt,
       gt_by_frame: Object.fromEntries(this.gtByFrame),

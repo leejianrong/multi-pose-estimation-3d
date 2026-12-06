@@ -42,6 +42,12 @@ def main() -> int:
     ap.add_argument("--fps", type=float, default=10)
     ap.add_argument("--timeout", type=float, default=240)
     ap.add_argument("--json", action="store_true")
+    ap.add_argument(
+        "--gl",
+        choices=["software", "hardware"],
+        default="software",
+        help="software = SwiftShader (portable, slow); hardware = the machine's GPU",
+    )
     ap.add_argument("--dump-frames", action="store_true", help="keep received JPEGs in the run dir")
     args = ap.parse_args()
 
@@ -52,7 +58,7 @@ def main() -> int:
     run_dir.mkdir(parents=True, exist_ok=True)
     procs: list[subprocess.Popen] = []
 
-    env = {**os.environ}
+    env = {**os.environ, "POSESIM_GL": args.gl}
     if args.dump_frames:
         env["POSESIM_DUMP_DIR"] = str(run_dir / "frames")
 
@@ -120,6 +126,13 @@ def main() -> int:
             and report["mpjpe_median_mm"] <= TARGETS["mpjpe_median_mm_max"]
         )
         checks["person_frame_ratio"] = ratio >= TARGETS["person_frame_ratio_min"]
+        # What each node could sustain if frames arrived fast enough: independent of how fast the
+        # (software-rendered) browser can produce them.
+        report["node_capacity_fps"] = {
+            cam: 1000 / st["node_total_ms"]["median_ms"]
+            for cam, st in report["stage_ms"]["nodes"].items()
+            if "node_total_ms" in st
+        }
         checks["node_fps"] = bool(report["node_fps"]) and all(
             v >= TARGETS["node_fps_min"] for v in report["node_fps"].values()
         )
