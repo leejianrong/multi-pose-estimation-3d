@@ -42,6 +42,7 @@ def main() -> int:
     ap.add_argument("--fps", type=float, default=10)
     ap.add_argument("--timeout", type=float, default=240)
     ap.add_argument("--json", action="store_true")
+    ap.add_argument("--det-interval", type=int, default=3, help="run the detector every N frames")
     ap.add_argument(
         "--gl",
         choices=["software", "hardware"],
@@ -79,6 +80,8 @@ def main() -> int:
                     f"calibration/{cam}.json",
                     "--port",
                     str(port),
+                    "--det-interval",
+                    str(args.det_interval),
                 ],
                 cam,
             )
