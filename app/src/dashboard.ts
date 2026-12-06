@@ -86,6 +86,8 @@ export class Dashboard {
     root.innerHTML = `<div style="display:flex;gap:8px;font:13px system-ui;padding:8px">
       <div><canvas id="room" width="720" height="520"></canvas></div>
       <div id="side" style="display:flex;flex-direction:column;gap:6px"></div></div>`;
+    this.bannerEl.style.cssText = "margin:8px;padding:8px;background:#fff3cd;color:#664d03;font:13px ui-monospace,monospace;white-space:pre-wrap";
+    root.prepend(this.bannerEl);
     this.roomCanvas = root.querySelector("#room") as HTMLCanvasElement;
     const side = root.querySelector("#side") as HTMLElement;
     for (const id of camIds) {
@@ -169,7 +171,7 @@ export class Dashboard {
     this.zoneEvents.push(e);
   }
 
-  report(): Report {
+  report(detail = true): Report {
     const node_fps: Report["node_fps"] = {};
     for (const [id, t] of this.fpsTimes) node_fps[id] = t.length > 1 ? ((t.length - 1) * 1000) / (t[t.length - 1] - t[0]) : 0;
     const mm = (x: number | null) => (x === null ? null : x * 1000);
@@ -183,23 +185,32 @@ export class Dashboard {
       node_ms: Object.fromEntries(this.nodeMs),
       e2e_ms_median: median(this.e2e),
       e2e_ms_p95: percentile(this.e2e, 95),
-      send_fps: ratePerSec(this.captureTimes),
-      node_fps_run: Object.fromEntries([...this.poseTimes].map(([id, t]) => [id, ratePerSec(t)])),
-      stage_ms: {
-        browser: this.browserStats.summary(),
-        nodes: Object.fromEntries([...this.nodeStats].map(([id, st]) => [id, st.summary()])),
-        fusion: this.fusionStats.summary(),
-      },
+      // The per-stage summaries sort every sample, so the live redraw (detail=false) skips them.
+      send_fps: detail ? ratePerSec(this.captureTimes) : 0,
+      node_fps_run: detail ? Object.fromEntries([...this.poseTimes].map(([id, t]) => [id, ratePerSec(t)])) : {},
+      stage_ms: detail
+        ? {
+            browser: this.browserStats.summary(),
+            nodes: Object.fromEntries([...this.nodeStats].map(([id, st]) => [id, st.summary()])),
+            fusion: this.fusionStats.summary(),
+          }
+        : { browser: {}, nodes: {}, fusion: {} },
       zone_events: this.zoneEvents,
       last_gt: this.lastGt,
       gt_by_frame: Object.fromEntries(this.gtByFrame),
     };
   }
 
+  /** Text shown above the stats while services are unreachable; "" hides it. */
+  banner = "";
+  private bannerEl = document.createElement("pre");
+
   draw(): void {
     this.renderer.render(this.scene, this.view);
-    const r = this.report();
+    const r = this.report(false);
     const f = (x: number | null, d = 0) => (x === null ? "-" : x.toFixed(d));
+    this.bannerEl.textContent = this.banner;
+    this.bannerEl.style.display = this.banner ? "block" : "none";
     this.stats.textContent =
       `green = ground truth, red = estimated\nMPJPE median ${f(r.mpjpe_median_mm)} mm  p95 ${f(r.mpjpe_p95_mm)} mm\n` +
       `frames sent ${r.frames_sent}, with 3D person ${r.frames_with_person}\n` +

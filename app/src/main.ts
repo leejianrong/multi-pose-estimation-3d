@@ -2,6 +2,7 @@ import { Dashboard } from "./dashboard";
 import { buildSculpture, type ObjectSpec } from "./objects";
 import { ZoneTracker, distanceToPolygon, pelvisXY } from "./proximity";
 import { Sim } from "./sim";
+import { waitingBanner } from "./status";
 import { Streamer } from "./streamer";
 import type { Calibration, Pose2D, RoomConfig, Skeleton3D } from "./types";
 
@@ -17,13 +18,16 @@ async function json<T>(url: string): Promise<T> {
   return r.json() as Promise<T>;
 }
 
-function subscribe<T>(url: string, onMsg: (m: T) => void): void {
+/** Keep a websocket subscription alive; the returned function says whether it is connected now. */
+function subscribe<T>(url: string, onMsg: (m: T) => void): () => boolean {
+  let ws: WebSocket;
   const open = () => {
-    const ws = new WebSocket(url);
+    ws = new WebSocket(url);
     ws.onmessage = (e) => onMsg(JSON.parse(e.data as string) as T);
     ws.onclose = () => setTimeout(open, 1000);
   };
   open();
+  return () => ws.readyState === WebSocket.OPEN;
 }
 
 async function main(): Promise<void> {
@@ -41,9 +45,10 @@ async function main(): Promise<void> {
   dash.browserStats = streamer.stats;
   dash.captureTimes = streamer.captureTimes;
 
+  const poseUp = new Map<string, () => boolean>();
   for (const c of calibs)
-    subscribe<Pose2D>(`ws://${host}:${cfg.services.nodes[c.id]}/poses`, (m) => dash.onPose2D(m));
-  subscribe<Skeleton3D>(`ws://${host}:${cfg.services.fusion}`, (m) => {
+    poseUp.set(c.id, subscribe<Pose2D>(`ws://${host}:${cfg.services.nodes[c.id]}/poses`, (m) => dash.onPose2D(m)));
+  const fusionUp = subscribe<Skeleton3D>(`ws://${host}:${cfg.services.fusion}`, (m) => {
     dash.onSkeleton(m, streamer.sentAt.get(m.frame_id));
     for (const person of m.people) {
       const pelvis = pelvisXY(person.joints);
@@ -55,7 +60,22 @@ async function main(): Promise<void> {
     }
   });
 
-  while (!streamer.connected) await new Promise((r) => setTimeout(r, 200));
+  // Headless scenario runs share the CPU with the pose nodes, so the dashboard redraws rarely.
+  const loop = () => {
+    dash.draw();
+    if (scenario) setTimeout(loop, 1000);
+    else requestAnimationFrame(loop);
+  };
+  loop(); // draw before the services are up, so the page is never blank
+  const down = () => [
+    ...streamer.rigs.filter((r) => r.ws.readyState !== WebSocket.OPEN).map((r) => r.calib.id),
+    ...(fusionUp() ? [] : ["fusion"]),
+  ];
+  while (down().length > 0) {
+    dash.banner = waitingBanner(down());
+    await new Promise((r) => setTimeout(r, 500));
+  }
+  dash.banner = "";
   await new Promise((r) => setTimeout(r, 500));
 
   let frameId = 0;
@@ -79,13 +99,6 @@ async function main(): Promise<void> {
     }
   };
   const timer = setInterval(tick, 1000 / camFps);
-  // Headless scenario runs share the CPU with the pose nodes, so the dashboard redraws rarely.
-  const loop = () => {
-    dash.draw();
-    if (scenario) setTimeout(loop, 1000);
-    else requestAnimationFrame(loop);
-  };
-  loop();
 }
 
 main().catch((e) => {
