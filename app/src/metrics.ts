@@ -26,3 +26,36 @@ export function percentile(xs: number[], p: number): number | null {
   const s = [...xs].sort((a, b) => a - b);
   return s[Math.min(s.length - 1, Math.floor((p / 100) * s.length))];
 }
+
+export interface StageSummary {
+  n: number;
+  median_ms: number;
+  p95_ms: number;
+}
+
+/** Collects per-stage timings over a whole run so the report can give medians, not the last sample. */
+export class StageStats {
+  private samples = new Map<string, number[]>();
+
+  add(stage: string, ms: number): void {
+    const xs = this.samples.get(stage) ?? [];
+    xs.push(ms);
+    this.samples.set(stage, xs);
+  }
+
+  addAll(timings: Record<string, number>): void {
+    for (const [k, v] of Object.entries(timings)) this.add(k, v);
+  }
+
+  summary(): Record<string, StageSummary> {
+    const out: Record<string, StageSummary> = {};
+    for (const [k, xs] of this.samples) out[k] = { n: xs.length, median_ms: median(xs)!, p95_ms: percentile(xs, 95)! };
+    return out;
+  }
+}
+
+/** Events per second between the first and last timestamp (ms). */
+export function ratePerSec(timesMs: number[]): number {
+  if (timesMs.length < 2) return 0;
+  return ((timesMs.length - 1) * 1000) / (timesMs[timesMs.length - 1] - timesMs[0]);
+}

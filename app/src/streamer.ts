@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import type { Calibration } from "./types";
 import { cameraFromCalibration } from "./cameras";
+import { StageStats } from "./metrics";
 
 export interface CameraRig {
   calib: Calibration;
@@ -23,6 +24,9 @@ export class Streamer {
   private renderer: THREE.WebGLRenderer;
   readonly canvas: HTMLCanvasElement;
   readonly sentAt = new Map<number, number>();
+  /** Browser-side stage timings (render, bitmap, encode) per camera image, and per whole frame. */
+  readonly stats = new StageStats();
+  readonly captureTimes: number[] = [];
 
   constructor(
     calibs: Calibration[],
@@ -32,7 +36,7 @@ export class Streamer {
     this.canvas = document.createElement("canvas");
     this.canvas.width = calibs[0].width;
     this.canvas.height = calibs[0].height;
-    this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: true });
+    this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: false });
     this.renderer.setSize(this.canvas.width, this.canvas.height, false);
     for (const c of calibs) {
       const ws = new WebSocket(`ws://${host}:${ports[c.id]}/frames`);
@@ -48,19 +52,28 @@ export class Streamer {
   /** Render every camera for this frame, return the bitmaps (for tiles) and send the JPEGs. */
   async capture(scene: THREE.Scene, frameId: number, tCapture: number): Promise<Map<string, ImageBitmap>> {
     const bitmaps = new Map<string, ImageBitmap>();
-    this.sentAt.set(frameId, performance.now());
+    const t0 = performance.now();
+    this.sentAt.set(frameId, t0);
     for (const rig of this.rigs) {
+      const t1 = performance.now();
       this.renderer.render(scene, rig.camera);
-      bitmaps.set(rig.calib.id, await createImageBitmap(this.canvas));
+      const t2 = performance.now();
+      bitmaps.set(rig.calib.id, await createImageBitmap(this.canvas)); // forces the GL work to finish
+      const t3 = performance.now();
       const blob: Blob = await new Promise((res, rej) =>
         this.canvas.toBlob((b) => (b ? res(b) : rej(new Error("toBlob failed"))), "image/jpeg", 0.92),
       );
+      this.stats.add("render_ms", t2 - t1);
+      this.stats.add("bitmap_ms", t3 - t2);
+      this.stats.add("encode_ms", performance.now() - t3);
       if (rig.ws.readyState === WebSocket.OPEN) {
         rig.ws.send(
           packFrame({ camera_id: rig.calib.id, frame_id: frameId, t_capture: tCapture }, await blob.arrayBuffer()),
         );
       }
     }
+    this.stats.add("capture_frame_ms", performance.now() - t0);
+    this.captureTimes.push(t0);
     return bitmaps;
   }
 }

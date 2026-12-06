@@ -38,6 +38,8 @@ async function main(): Promise<void> {
   await sim.load(`/repo/${cfg.avatar.path}`, `/repo/${cfg.avatar.animation_path}`, cfg.avatar.clip);
   const streamer = new Streamer(calibs, cfg.services.nodes, host);
   const dash = new Dashboard(root, sim.scene, calibs.map((c) => c.id), !scenario);
+  dash.browserStats = streamer.stats;
+  dash.captureTimes = streamer.captureTimes;
 
   for (const c of calibs)
     subscribe<Pose2D>(`ws://${host}:${cfg.services.nodes[c.id]}/poses`, (m) => dash.onPose2D(m));
