@@ -40,7 +40,10 @@ def main() -> int:
 
     def spawn(cmd: list[str], name: str, cwd: Path = ROOT) -> None:
         log = open(log_dir / f"{name}.log", "w")  # noqa: SIM115
-        procs.append(subprocess.Popen(cmd, cwd=cwd, stdout=log, stderr=subprocess.STDOUT, start_new_session=True))
+        proc = subprocess.Popen(
+            cmd, cwd=cwd, stdout=log, stderr=subprocess.STDOUT, start_new_session=True
+        )
+        procs.append(proc)
 
     def stop(*_: object) -> None:
         raise KeyboardInterrupt
@@ -50,8 +53,8 @@ def main() -> int:
     try:
         for cam, port in nodes.items():
             spawn(
-                ["uv", "run", "camera-node", "--camera", cam, "--calibration", f"calibration/{cam}.json"]
-                + ["--port", str(port)],
+                ["uv", "run", "camera-node", "--camera", cam, "--port", str(port)]
+                + ["--calibration", f"calibration/{cam}.json"],
                 cam,
             )
         spawn(
@@ -64,7 +67,8 @@ def main() -> int:
         wait_port(VITE_PORT, 60)
         for p in [*nodes.values(), room["services"]["fusion"]]:
             wait_port(p, 180)
-        print(f"\nReady: open http://localhost:{VITE_PORT}/ in Chrome and click once for sound. Ctrl-C to stop.\n")
+        print(f"\nReady: open http://localhost:{VITE_PORT}/ in Chrome, click once for sound.")
+        print("Ctrl-C to stop.\n")
         while all(p.poll() is None for p in procs):
             time.sleep(1)
         print(f"A service exited early; see the logs in {log_dir}", file=sys.stderr)
@@ -72,7 +76,9 @@ def main() -> int:
     except KeyboardInterrupt:
         return 0
     finally:
-        for p in procs:  # each service has its own process group, so wrappers and children go together
+        for (
+            p
+        ) in procs:  # each service has its own process group, so wrappers and children go together
             with contextlib.suppress(ProcessLookupError):
                 os.killpg(p.pid, signal.SIGTERM)
         for p in procs:
