@@ -1,7 +1,9 @@
+import type * as THREE from "three";
 import { Dashboard } from "./dashboard";
 import { buildSculpture, type ObjectSpec } from "./objects";
 import { ZoneTracker, distanceToPolygon, pelvisXY } from "./proximity";
 import { Sim } from "./sim";
+import { PENTATONIC_HZ, ProximityMixer, ToneVoice, pulseIntensity, startOnGesture } from "./sound";
 import { waitingBanner } from "./status";
 import { Streamer } from "./streamer";
 import type { Calibration, Pose2D, RoomConfig, Skeleton3D } from "./types";
@@ -39,6 +41,14 @@ async function main(): Promise<void> {
   const sculptures = specs.map(buildSculpture);
   for (const o of sculptures) sim.scene.add(o.mesh);
   const zones = new ZoneTracker();
+  // Silent in headless scenario runs: no audio device, and the pulse alone is enough to check.
+  const voiceFor = (i: number) => (scenario ? { setGain() {}, setPan() {} } : new ToneVoice(PENTATONIC_HZ[i % PENTATONIC_HZ.length]));
+  const mixer = new ProximityMixer(
+    sculptures.map((o, i) => ({ id: o.spec.id, x: o.spec.position[0], voice: voiceFor(i) })),
+    cfg.size[0] / 2,
+  );
+  if (!scenario) startOnGesture();
+  const gains: Record<string, number> = {};
   await sim.load(`/repo/${cfg.avatar.path}`, `/repo/${cfg.avatar.animation_path}`, cfg.avatar.clip);
   const streamer = new Streamer(calibs, cfg.services.nodes, host);
   const dash = new Dashboard(root, sim.scene, calibs.map((c) => c.id), !scenario);
@@ -50,18 +60,28 @@ async function main(): Promise<void> {
     poseUp.set(c.id, subscribe<Pose2D>(`ws://${host}:${cfg.services.nodes[c.id]}/poses`, (m) => dash.onPose2D(m)));
   const fusionUp = subscribe<Skeleton3D>(`ws://${host}:${cfg.services.fusion}`, (m) => {
     dash.onSkeleton(m, streamer.sentAt.get(m.frame_id));
+    const nearest: Record<string, number> = {};
     for (const person of m.people) {
       const pelvis = pelvisXY(person.joints);
       if (!pelvis) continue;
       for (const o of sculptures) {
-        const e = zones.update(person.track_id, o.spec.id, distanceToPolygon(pelvis, o.footprint), m.t_capture);
+        const d = distanceToPolygon(pelvis, o.footprint);
+        nearest[o.spec.id] = Math.min(nearest[o.spec.id] ?? Infinity, d);
+        const e = zones.update(person.track_id, o.spec.id, d, m.t_capture);
         if (e) dash.onZoneEvent(e);
       }
     }
+    Object.assign(gains, mixer.update(nearest));
   });
 
   // Headless scenario runs share the CPU with the pose nodes, so the dashboard redraws rarely.
   const loop = () => {
+    const t = performance.now() / 1000;
+    for (const o of sculptures) {
+      const mat = o.mesh.material as THREE.MeshPhysicalMaterial;
+      mat.emissive.set(o.spec.color);
+      mat.emissiveIntensity = pulseIntensity(gains[o.spec.id] ?? 0, t);
+    }
     dash.draw();
     if (scenario) setTimeout(loop, 1000);
     else requestAnimationFrame(loop);
