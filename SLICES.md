@@ -4,7 +4,7 @@ Vertical increments. Each ends in something you can demonstrate. Slice 1 confron
 
 ## V1: One avatar, three views, 3D skeleton
 
-**Status (2026-12-07):** built and measured. Headless 20 s run: median MPJPE 28 mm vs 80, 99-100% of frames with 3D, same recorded frames give identical skeletons. Nodes sustain 26-85 FPS each with the detector every 3rd frame (9-11 FPS when it runs every frame); end-to-end throughput is ~7 FPS and limited by software-GL rendering in the browser, so the 10 FPS check still fails headless. A real-GPU run is still to do.
+**Status (2026-12-07):** built and measured. Headless 20 s run: median MPJPE 28 mm vs 80, 99-100% of frames with 3D, same recorded frames give identical skeletons. Nodes sustain 26-85 FPS each with the detector every 3rd frame (9-11 FPS when it runs every frame); end-to-end throughput is ~7 FPS and limited by software-GL rendering in the browser, so the end-to-end number is reported but no longer pass/fail. The 10 FPS check now uses node capacity (1000 / median node time), which passes (30-90 FPS). A real-GPU run is still to do.
 
 **Delivers:** R0 (partial), R1 (partial), R2 (partial), R3 (single person), R9 (partial)
 

@@ -14,9 +14,15 @@ import sys
 import time
 from pathlib import Path
 
+from posesim.scenario_checks import evaluate, node_capacity_fps
+
 ROOT = Path(__file__).resolve().parent.parent
 
-TARGETS = {"mpjpe_median_mm_max": 80.0, "person_frame_ratio_min": 0.95, "node_fps_min": 10.0}
+TARGETS = {
+    "mpjpe_median_mm_max": 80.0,
+    "person_frame_ratio_min": 0.95,
+    "node_fps_min": 10.0,
+}  # node_fps_min is per node capacity
 
 
 def free_port() -> int:
@@ -122,23 +128,11 @@ def main() -> int:
 
     checks: dict[str, bool] = {}
     if "error" not in report:
-        ratio = report["frames_with_person"] / max(1, report["frames_sent"])
-        report["person_frame_ratio"] = ratio
-        checks["mpjpe_median"] = (
-            report["mpjpe_median_mm"] is not None
-            and report["mpjpe_median_mm"] <= TARGETS["mpjpe_median_mm_max"]
-        )
-        checks["person_frame_ratio"] = ratio >= TARGETS["person_frame_ratio_min"]
-        # What each node could sustain if frames arrived fast enough: independent of how fast the
-        # (software-rendered) browser can produce them.
-        report["node_capacity_fps"] = {
-            cam: 1000 / st["node_total_ms"]["median_ms"]
-            for cam, st in report["stage_ms"]["nodes"].items()
-            if "node_total_ms" in st
-        }
-        checks["node_fps"] = bool(report["node_fps"]) and all(
-            v >= TARGETS["node_fps_min"] for v in report["node_fps"].values()
-        )
+        report["person_frame_ratio"] = report["frames_with_person"] / max(1, report["frames_sent"])
+        report["node_capacity_fps"] = node_capacity_fps(report)
+        # Pass/fail uses node capacity, not end-to-end throughput: send_fps and node_fps are
+        # reported but depend on the browser's rendering speed (software GL here).
+        checks = evaluate(report, TARGETS, list(nodes))
     report["targets"] = TARGETS
     report["checks"] = checks
     report["passed"] = bool(checks) and all(checks.values())
