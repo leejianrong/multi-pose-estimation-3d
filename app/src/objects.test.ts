@@ -46,3 +46,29 @@ test("prng is deterministic and in [0,1)", () => {
     expect(x).toBeLessThan(1);
   }
 });
+
+test("surface is watertight and smooth: coincident vertices share one position and one normal", () => {
+  const geo = buildSculpture(spec).mesh.geometry;
+  const pos = geo.getAttribute("position");
+  const nor = geo.getAttribute("normal");
+  const groups = new Map<string, number[]>();
+  for (let i = 0; i < pos.count; i++) {
+    const k = [pos.getX(i), pos.getY(i), pos.getZ(i)].map((v) => Math.round(v * 1e4)).join(",");
+    groups.set(k, [...(groups.get(k) ?? []), i]);
+  }
+  let worst = 0;
+  for (const idx of groups.values())
+    for (const i of idx) worst = Math.max(worst, Math.hypot(nor.getX(i) - nor.getX(idx[0]), nor.getY(i) - nor.getY(idx[0]), nor.getZ(i) - nor.getZ(idx[0])));
+  expect(worst).toBeLessThan(1e-3); // a crease shows up as different normals at the same point
+});
+
+test("the two poles are single points, not rings of jittered vertices", () => {
+  const pos = buildSculpture({ ...spec, position: [0, 0], yaw_deg: 0 }).mesh.geometry.getAttribute("position");
+  const tops = new Set<string>();
+  let maxZ = -Infinity;
+  for (let i = 0; i < pos.count; i++) maxZ = Math.max(maxZ, pos.getZ(i));
+  // vertices within 1 mm of the global top that sit on the long axis centreline are the pole
+  for (let i = 0; i < pos.count; i++)
+    if (Math.hypot(pos.getX(i), pos.getY(i)) < 1e-6) tops.add(pos.getZ(i).toFixed(5));
+  expect(tops.size).toBeLessThanOrEqual(2); // top pole and bottom pole
+});

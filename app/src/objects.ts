@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { mergeVertices } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import type { Pt } from "./proximity";
 
 export interface ObjectSpec {
@@ -52,7 +53,7 @@ export function buildSculpture(spec: ObjectSpec): SculptureObject {
   const rand = rng(spec.seed);
   const phase = [rand() * 6.28, rand() * 6.28, rand() * 6.28];
   const drift = [rand() * 0.4 + 0.6, rand() * 0.4 + 0.6];
-  const geo = new THREE.SphereGeometry(1, 96, 64);
+  let geo: THREE.BufferGeometry = new THREE.SphereGeometry(1, 96, 64);
   const pos = geo.getAttribute("position") as THREE.BufferAttribute;
   const [L, W, H] = spec.size;
   const v = new THREE.Vector3();
@@ -60,9 +61,11 @@ export function buildSculpture(spec: ObjectSpec): SculptureObject {
     v.fromBufferAttribute(pos, i); // unit sphere, Y-up in three's sphere convention
     const theta = Math.atan2(v.z, v.x); // around the long axis
     const lat = Math.asin(THREE.MathUtils.clamp(v.y, -1, 1));
+    // the cos(lat) factor flattens the ripple to zero at the poles, where theta is undefined
     const ripple =
       1 +
       spec.amplitude *
+        Math.cos(lat) *
         (Math.sin(spec.waves * theta + phase[0]) * Math.cos(lat * drift[0] * 2) +
           0.6 * Math.sin((spec.waves + 2) * lat + phase[1]) * Math.cos(theta * drift[1]));
     // squarish cross-section (superellipsoid exponent) so it reads as a couch-like mass
@@ -74,6 +77,11 @@ export function buildSculpture(spec: ObjectSpec): SculptureObject {
   }
   geo.computeBoundingBox();
   geo.translate(0, 0, -geo.boundingBox!.min.z); // sit on the floor
+  // SphereGeometry duplicates vertices on the seam and at the poles; welding them lets the normals
+  // average across those edges instead of showing a crease.
+  geo.deleteAttribute("uv");
+  geo.deleteAttribute("normal");
+  geo = mergeVertices(geo, 1e-5);
   geo.computeVertexNormals();
   const mat = new THREE.MeshPhysicalMaterial({
     color: spec.color,
@@ -87,11 +95,12 @@ export function buildSculpture(spec: ObjectSpec): SculptureObject {
   mesh.rotation.z = THREE.MathUtils.degToRad(spec.yaw_deg);
   mesh.updateMatrixWorld(true);
 
+  const welded = geo.getAttribute("position") as THREE.BufferAttribute;
   const world = new THREE.Vector3();
   const xy: Pt[] = [];
   let h = 0;
-  for (let i = 0; i < pos.count; i++) {
-    world.fromBufferAttribute(geo.getAttribute("position") as THREE.BufferAttribute, i).applyMatrix4(mesh.matrixWorld);
+  for (let i = 0; i < welded.count; i++) {
+    world.fromBufferAttribute(welded, i).applyMatrix4(mesh.matrixWorld);
     xy.push([world.x, world.y]);
     h = (h * 31 + Math.round(world.x * 1000) * 7 + Math.round(world.y * 1000) * 13 + Math.round(world.z * 1000)) | 0;
   }
