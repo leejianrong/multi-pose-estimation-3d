@@ -67,8 +67,7 @@ async function main(): Promise<void> {
       for (const o of sculptures) {
         const d = distanceToPolygon(pelvis, o.footprint);
         nearest[o.spec.id] = Math.min(nearest[o.spec.id] ?? Infinity, d);
-        const e = zones.update(person.track_id, o.spec.id, d, m.t_capture);
-        if (e) dash.onZoneEvent(e);
+        for (const e of zones.update(person.track_id, o.spec.id, d, m.t_capture)) dash.onZoneEvent(e);
       }
     }
     Object.assign(gains, mixer.update(nearest));
