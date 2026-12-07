@@ -1,5 +1,5 @@
 .DEFAULT_GOAL := help
-.PHONY: help setup dev lint test test-integration check check-assets hooks
+.PHONY: help setup dev lint test test-integration check check-assets hooks demo
 
 help: ## List targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-18s %s\n", $$1, $$2}'
@@ -10,6 +10,9 @@ setup: ## Install Python and Node dependencies (frozen)
 
 dev: ## Start the sim app (Vite picks a free port)
 	cd app && npm run dev
+
+demo: ## Start nodes, fusion and the app for a live demo (open the printed URL in Chrome)
+	uv run python scripts/demo.py
 
 lint: ## Ruff, pyright, tsc
 	uv run ruff check . && uv run ruff format --check .
