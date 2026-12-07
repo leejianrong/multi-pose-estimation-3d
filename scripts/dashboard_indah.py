@@ -1,0 +1,196 @@
+"""Prototype dashboard built with indah (MP3D-16). Optional: indah is not a project dependency.
+
+Run next to `make demo` (or the node and fusion commands):
+
+    uv run --with indah python scripts/dashboard_indah.py
+
+It connects to the camera nodes' /poses and the fusion websocket, so it shows what the pipeline
+produces: per-camera FPS and latency, a timing chart, 2D keypoints per camera and a top-down
+room map.
+It cannot show ground truth or MPJPE (those exist only in the sim page) or the camera images.
+"""
+
+# pyright: basic
+from __future__ import annotations
+
+import asyncio
+import json
+import struct
+import time
+import zlib
+from collections import deque
+from pathlib import Path
+from statistics import median
+
+import indah  # type: ignore[import-not-found]
+import websockets
+
+ROOT = Path(__file__).resolve().parent.parent
+ROOM = json.loads((ROOT / "config" / "room.json").read_text())
+OBJECTS = json.loads((ROOT / "config" / "objects.json").read_text())["objects"]
+W, H = ROOM["camera_width"], ROOM["camera_height"]
+RW, RH = ROOM["size"][0], ROOM["size"][1]
+HOST = "127.0.0.1"
+FPS_TARGET = 10.0
+COLORS = {"cam0": "#2f6f8f", "cam1": "#b0583a", "cam2": "#6b8f4e"}
+
+
+def blank_png(w: int, h: int, rgb: tuple[int, int, int]) -> bytes:
+    raw = b"".join(b"\x00" + bytes(rgb) * w for _ in range(h))
+
+    def chunk(tag: bytes, data: bytes) -> bytes:
+        body = tag + data
+        return struct.pack(">I", len(data)) + body + struct.pack(">I", zlib.crc32(body))
+
+    return (
+        b"\x89PNG\r\n\x1a\n"
+        + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0))
+        + chunk(b"IDAT", zlib.compress(raw))
+        + chunk(b"IEND", b"")
+    )
+
+
+TILE = blank_png(W // 4, H // 4, (24, 28, 36))
+MAP = blank_png(int(RW * 60), int(RH * 60), (24, 28, 36))
+SCULPTURES = [
+    {
+        "x": (o["position"][0] - o["size"][0] / 2 + RW / 2) / RW,
+        "y": (RH / 2 - o["position"][1] - o["size"][1] / 2) / RH,
+        "w": o["size"][0] / RW,
+        "h": o["size"][1] / RH,
+        "label": o["id"],
+        "color": o["color"],
+    }
+    for o in OBJECTS
+]
+
+
+class Monitor:
+    def __init__(self) -> None:
+        self.cams = list(ROOM["services"]["nodes"])
+        self.fps = {c: indah.Signal("-") for c in self.cams}
+        self.tone = {c: indah.Signal("neutral") for c in self.cams}
+        self.node_ms = {c: indah.Signal("-") for c in self.cams}
+        self.keypoints = {c: indah.Signal([]) for c in self.cams}
+        self.people = indah.Signal("0")
+        self.fuse_wait_ms = indah.Signal("-")
+        self.floor = indah.Signal([])
+        self.chart = indah.Chart(
+            series=[{"label": c, "stroke": COLORS[c]} for c in self.cams],
+            title="Node time per frame (ms)",
+            x_label="frame",
+        )
+        self._times = {c: deque(maxlen=30) for c in self.cams}
+        self._ms = {c: deque(maxlen=60) for c in self.cams}
+        self._latest = {c: None for c in self.cams}
+
+    def on_pose(self, cam: str, m: dict) -> None:
+        now = time.monotonic()
+        self._times[cam].append(now)
+        t = self._times[cam]
+        if len(t) > 1:
+            fps = (len(t) - 1) / (t[-1] - t[0])
+            self.fps[cam].set(f"{fps:.1f}")
+            self.tone[cam].set("ok" if fps >= FPS_TARGET else "warn")
+        total = m["timings_ms"].get("node_total_ms")
+        if total is not None:
+            self._ms[cam].append(total)
+            self.node_ms[cam].set(f"{median(self._ms[cam]):.0f} ms")
+        pts = [
+            {"x": x / W, "y": y / H, "color": COLORS[cam]}
+            for person in m["people"]
+            for x, y, c in person["keypoints"]
+            if c > 0.3
+        ]
+        self.keypoints[cam].set(pts)
+
+    def on_skeleton(self, m: dict) -> None:
+        self.people.set(str(len(m["people"])))
+        self.fuse_wait_ms.set(f"{m['timings_ms'].get('fuse_ms', 0):.1f} ms")
+        pts = []
+        for p in m["people"]:
+            hips = [j for j in (p["joints"][11], p["joints"][12]) if j]
+            if hips:
+                x = sum(j[0] for j in hips) / len(hips)
+                y = sum(j[1] for j in hips) / len(hips)
+                pts.append({"x": (x + RW / 2) / RW, "y": (RH / 2 - y) / RH, "color": "#e8b923"})
+        self.floor.set(pts)
+        # one chart row per fused frame, with each node's latest time
+        row = [m["frame_id"]] + [self._ms[c][-1] if self._ms[c] else None for c in self.cams]
+        self.chart.push(*row)
+
+
+async def listen(url: str, on_msg) -> None:
+    while True:
+        try:
+            async with websockets.connect(url) as ws:
+                async for raw in ws:
+                    on_msg(json.loads(raw))
+        except (OSError, websockets.ConnectionClosed):
+            await asyncio.sleep(1)
+
+
+def build() -> indah.Session:
+    mon = Monitor()
+    started: list[asyncio.Task] = []
+
+    async def start() -> None:
+        if started:
+            return
+        for cam, port in ROOM["services"]["nodes"].items():
+            url = f"ws://{HOST}:{port}/poses"
+            started.append(asyncio.create_task(listen(url, lambda m, c=cam: mon.on_pose(c, m))))
+        url = f"ws://{HOST}:{ROOM['services']['fusion']}"
+        started.append(asyncio.create_task(listen(url, mon.on_skeleton)))
+
+    stats = indah.Grid(
+        columns=4,
+        children=[
+            *[
+                indah.Stat(
+                    lambda c=c: mon.fps[c].value,
+                    label=f"{c} FPS",
+                    tone=lambda c=c: mon.tone[c].value,
+                    help=f"target {FPS_TARGET:.0f}",
+                )
+                for c in mon.cams
+            ],
+            indah.Stat(lambda: mon.people.value, label="People in 3D"),
+        ],
+    )
+    tiles = indah.Grid(
+        columns=3,
+        children=[
+            indah.Card(
+                title=f"{c} keypoints",
+                children=[
+                    indah.ImageOverlay(TILE, points=lambda c=c: mon.keypoints[c].value),
+                    indah.Text(lambda c=c: f"node median {mon.node_ms[c].value}"),
+                ],
+            )
+            for c in mon.cams
+        ],
+    )
+    floor = indah.Card(
+        title="Room, top-down",
+        children=[
+            indah.ImageOverlay(MAP, boxes=SCULPTURES, points=lambda: mon.floor.value),
+            indah.Text(lambda: f"fusion {mon.fuse_wait_ms.value} per frame"),
+        ],
+    )
+    page = indah.Column(
+        children=[
+            indah.Text("# posesim live\n\nPipeline view: nodes, fusion, room.", markdown=True),
+            indah.Button("Connect to pipeline", on_click=start),
+            stats,
+            indah.Grid(columns="1fr 1fr", children=[floor, mon.chart]),
+            tiles,
+        ]
+    )
+    return indah.Session(page)
+
+
+app = indah.create_app(session_factory=build)
+
+if __name__ == "__main__":
+    indah.launch(app)
