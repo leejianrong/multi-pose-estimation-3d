@@ -64,14 +64,37 @@ export function nextZone(current: Zone, d: number): Zone {
   return d >= outer + HYSTERESIS_M ? raw : current;
 }
 
-export class ZoneTracker {
-  private state = new Map<string, Zone>();
+interface Last {
+  zone: Zone;
+  distance: number;
+  t: number;
+}
 
-  update(personId: number, objectId: string, distance: number, t: number): ZoneEvent | null {
+export class ZoneTracker {
+  private state = new Map<string, Last>();
+
+  /**
+   * Events for this sample. Zones are entered and left one step at a time: if frames were dropped and the
+   * person jumped over a zone, the missed steps are still reported, in order, with crossing times
+   * interpolated between the previous and the new sample.
+   */
+  update(personId: number, objectId: string, distance: number, t: number): ZoneEvent[] {
     const key = `${personId}|${objectId}`;
-    const from = this.state.get(key) ?? "far";
-    const to = nextZone(from, distance);
-    this.state.set(key, to);
-    return to === from ? null : { person_id: personId, object_id: objectId, from, to, distance, t };
+    const last = this.state.get(key) ?? { zone: "far" as Zone, distance: Infinity, t };
+    const target = nextZone(last.zone, distance);
+    const dir = Math.sign(ORDER.indexOf(target) - ORDER.indexOf(last.zone));
+    const events: ZoneEvent[] = [];
+    let zone = last.zone;
+    while (zone !== target) {
+      const to = ORDER[ORDER.indexOf(zone) + dir];
+      const boundary = BOUNDARIES.find((b) => b.zone === (dir > 0 ? to : zone))!.max;
+      const frac = Number.isFinite(last.distance) && last.distance !== distance ? (last.distance - boundary) / (last.distance - distance) : 1;
+      const tc = last.t + (t - last.t) * Math.max(0, Math.min(1, frac));
+      events.push({ person_id: personId, object_id: objectId, from: zone, to, distance: boundary, t: tc });
+      zone = to;
+    }
+    if (events.length) events[events.length - 1].distance = distance;
+    this.state.set(key, { zone, distance, t });
+    return events;
   }
 }
