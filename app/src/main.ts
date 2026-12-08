@@ -2,7 +2,7 @@ import type * as THREE from "three";
 import { Dashboard } from "./dashboard";
 import { buildSculpture, type ObjectSpec } from "./objects";
 import { ZoneTracker, distanceToPolygon, pelvisXY } from "./proximity";
-import { resolveLevel, type RenderConfig } from "./render";
+import { resolveCondition, resolveLevel, type ConditionsConfig, type RenderConfig } from "./render";
 import { Sim } from "./sim";
 import { PENTATONIC_HZ, ProximityMixer, ToneVoice, pulseIntensity, startOnGesture } from "./sound";
 import { waitingBanner } from "./status";
@@ -73,6 +73,7 @@ async function renderOffline(sim: Sim, calibs: Calibration[], fps: number, durat
   }
   (window as unknown as { __report: unknown }).__report = {
     quality,
+    condition: sim.condition.name,
     frames,
     fps,
     render_total_s: (performance.now() - t0) / 1000,
@@ -87,7 +88,8 @@ async function main(): Promise<void> {
   const cfg = await json<RoomConfig>("/repo/config/room.json");
   const calibs = await Promise.all(cfg.cameras.map((c) => json<Calibration>(`/repo/calibration/${c.id}.json`)));
   const level = resolveLevel(await json<RenderConfig>("/repo/config/render.json"), q.get("quality"));
-  const sim = new Sim(cfg, level);
+  const condition = resolveCondition(await json<ConditionsConfig>("/repo/config/lighting_conditions.json"), q.get("condition"));
+  const sim = new Sim(cfg, level, condition);
   const { objects: specs } = await json<{ objects: ObjectSpec[] }>("/repo/config/objects.json");
   const sculptures = specs.map(buildSculpture);
   for (const o of sculptures) sim.addSculpture(o);
