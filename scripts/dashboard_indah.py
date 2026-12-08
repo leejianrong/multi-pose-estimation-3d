@@ -53,6 +53,9 @@ def blank_png(w: int, h: int, rgb: tuple[int, int, int]) -> bytes:
     )
 
 
+ROOM_MODULE = ROOT / "app" / "dist-room" / "room.js"  # built by `npm run build:room` in app/
+if ROOM_MODULE.exists():
+    indah.register_component("posesim-room", module=ROOM_MODULE)
 TILE = blank_png(W // 4, H // 4, (24, 28, 36))
 MAP = blank_png(int(RW * 60), int(RH * 60), (24, 28, 36))
 SCULPTURES = [
@@ -83,6 +86,7 @@ class Monitor:
         self._errors = deque(maxlen=100)
         self.fuse_wait_ms = indah.Signal("-")
         self.floor = indah.Signal([])
+        self.people3d = indah.Signal([])
         self.chart = indah.Chart(
             series=[{"label": c, "stroke": COLORS[c]} for c in self.cams],
             title="Node time per frame (ms)",
@@ -132,6 +136,7 @@ class Monitor:
 
     def on_skeleton(self, m: dict) -> None:
         self.people.set(str(len(m["people"])))
+        self.people3d.set([p["joints"] for p in m["people"]])
         self.fuse_wait_ms.set(f"{m['timings_ms'].get('fuse_ms', 0):.1f} ms")
         pts = []
         for p in m["people"]:
@@ -211,6 +216,14 @@ def build() -> indah.Session:
             for c in mon.cams
         ],
     )
+    room3d = (
+        indah.Card(
+            title="Room, 3D (three.js module)",
+            children=[indah.custom("posesim-room", objects=OBJECTS, people=mon.people3d)],
+        )
+        if ROOM_MODULE.exists()
+        else None
+    )
     floor = indah.Card(
         title="Room, top-down",
         children=[
@@ -223,7 +236,7 @@ def build() -> indah.Session:
             indah.Text("# posesim live\n\nPipeline view: nodes, fusion, room.", markdown=True),
             indah.Button("Connect to pipeline", on_click=start),
             stats,
-            indah.Grid(columns="1fr 1fr", children=[floor, mon.chart]),
+            indah.Grid(columns="1fr 1fr", children=[room3d or floor, mon.chart]),
             tiles,
         ]
     )
@@ -231,6 +244,12 @@ def build() -> indah.Session:
 
 
 app = indah.create_app(session_factory=build)
+# indah has no static-files option, but its app is a plain Starlette app, so the avatar and
+# animation files can be served same-origin (the room module may fetch them under indah's CSP).
+from starlette.routing import Mount  # noqa: E402
+from starlette.staticfiles import StaticFiles  # noqa: E402
+
+app.router.routes.append(Mount("/posesim-assets", StaticFiles(directory=ROOT / "assets")))
 
 if __name__ == "__main__":
     indah.launch(app)

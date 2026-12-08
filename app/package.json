@@ -8,6 +8,7 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "typecheck": "tsc --noEmit",
+    "build:room": "vite build -c vite.room.config.ts",
     "test": "vitest run"
   },
   "devDependencies": {
