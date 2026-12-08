@@ -1,6 +1,7 @@
 """Prototype dashboard built with indah (MP3D-16). Optional: indah is not a project dependency.
 
-Run next to `make demo` (or the node and fusion commands):
+`make demo` starts this together with the nodes and fusion. Build the browser modules first with
+`npm run build:modules` in app/. To run just this script:
 
     uv run --with indah python scripts/dashboard_indah.py
 
@@ -8,7 +9,8 @@ It connects to the camera nodes' /poses and the fusion websocket, so it shows wh
 produces: per-camera FPS and latency, a timing chart, 2D keypoints per camera and a top-down
 room map.
 The camera tiles show the node's /preview image (about 2 per second) with that frame's keypoints.
-MPJPE comes from the sim page, which reports it to fusion on /accuracy.
+The simulation runs in this page too (the <posesim-feeder> module), so no other page is needed;
+it reports each frame's MPJPE to fusion on /accuracy.
 """
 
 # pyright: basic
@@ -53,9 +55,17 @@ def blank_png(w: int, h: int, rgb: tuple[int, int, int]) -> bytes:
     )
 
 
-ROOM_MODULE = ROOT / "app" / "dist-room" / "room.js"  # built by `npm run build:room` in app/
-if ROOM_MODULE.exists():
-    indah.register_component("posesim-room", module=ROOM_MODULE)
+MODULES = {
+    name: ROOT / "app" / f"dist-{name}" / f"{name}.js" for name in ("room", "feeder", "sound")
+}
+HAVE_MODULES = all(p.exists() for p in MODULES.values())  # built by `npm run build:modules` in app/
+if HAVE_MODULES:
+    for name, path in MODULES.items():
+        indah.register_component(f"posesim-{name}", module=path)
+CALIBS = [
+    json.loads((ROOT / "calibration" / f"{cam}.json").read_text())
+    for cam in ROOM["services"]["nodes"]
+]
 TILE = blank_png(W // 4, H // 4, (24, 28, 36))
 MAP = blank_png(int(RW * 60), int(RH * 60), (24, 28, 36))
 SCULPTURES = [
@@ -186,6 +196,11 @@ def build() -> indah.Session:
         started.append(asyncio.create_task(listen(url, mon.on_skeleton)))
         started.append(asyncio.create_task(listen(url + "/accuracy", mon.on_accuracy)))
 
+    try:  # connect as soon as the page opens; the button below is the fallback
+        asyncio.get_running_loop().create_task(start())
+    except RuntimeError:
+        pass
+
     stats = indah.Grid(
         columns=5,
         children=[
@@ -236,7 +251,26 @@ def build() -> indah.Session:
                 )
             ],
         )
-        if ROOM_MODULE.exists()
+        if HAVE_MODULES
+        else None
+    )
+    simulation = (
+        indah.Card(
+            title="Simulation and sound (keep this tab visible)",
+            children=[
+                indah.custom(
+                    "posesim-feeder",
+                    config=ROOM,
+                    calibs=CALIBS,
+                    objects=OBJECTS,
+                    repoBase="/repo",
+                    host=HOST,
+                    fps=10,
+                ),
+                indah.custom("posesim-sound", config=ROOM, objects=OBJECTS, host=HOST),
+            ],
+        )
+        if HAVE_MODULES
         else None
     )
     floor = indah.Card(
@@ -250,6 +284,7 @@ def build() -> indah.Session:
         children=[
             indah.Text("# posesim live\n\nPipeline view: nodes, fusion, room.", markdown=True),
             indah.Button("Connect to pipeline", on_click=start),
+            *([simulation] if simulation else []),
             stats,
             indah.Grid(columns="1fr 1fr", children=[room3d or floor, mon.chart]),
             tiles,
@@ -258,7 +293,12 @@ def build() -> indah.Session:
     return indah.Session(page)
 
 
-app = indah.create_app(session_factory=build)
+# The simulation module talks to the nodes and fusion from the browser, so the CSP must allow them.
+CONNECT = [
+    f"ws://{HOST}:{port}"
+    for port in [*ROOM["services"]["nodes"].values(), ROOM["services"]["fusion"]]
+]
+app = indah.create_app(session_factory=build, csp_connect_hosts=CONNECT)
 # indah has no static-files option, but its app is a plain Starlette app, so the avatar and
 # animation files can be served same-origin (the room module may fetch them under indah's CSP).
 from starlette.routing import Mount  # type: ignore[import-not-found]  # noqa: E402

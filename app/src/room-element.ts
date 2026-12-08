@@ -26,6 +26,7 @@ export default class RoomView extends HTMLElement {
   #camera = new THREE.PerspectiveCamera(50, 1.4, 0.1, 60);
   #controls?: OrbitControls;
   #raf = 0;
+  #dirty = true; // render only when something changed: a continuous 60 FPS loop would starve the feeder
   #sim?: Sim;
   #config?: RoomConfig;
   #repoBase = "/repo";
@@ -51,6 +52,7 @@ export default class RoomView extends HTMLElement {
     this.#renderer = new THREE.WebGLRenderer({ canvas: this.#canvas, antialias: true });
     this.#controls = new OrbitControls(this.#camera, this.#canvas);
     this.#controls.target.set(0, 0, 1);
+    this.#controls.addEventListener("change", () => (this.#dirty = true));
     const loop = () => {
       const w = this.#canvas.clientWidth;
       const h = this.#canvas.clientHeight;
@@ -58,9 +60,13 @@ export default class RoomView extends HTMLElement {
         this.#renderer!.setSize(w, h, false);
         this.#camera.aspect = w / h;
         this.#camera.updateProjectionMatrix();
+        this.#dirty = true;
       }
       this.#controls!.update();
-      if (this.#sim) this.#renderer!.render(this.#sim.scene, this.#camera);
+      if (this.#sim && this.#dirty) {
+        this.#dirty = false;
+        this.#renderer!.render(this.#sim.scene, this.#camera);
+      }
       this.#raf = requestAnimationFrame(loop);
     };
     loop();
@@ -82,6 +88,7 @@ export default class RoomView extends HTMLElement {
     const sim = new Sim(cfg);
     sim.scene.add(this.#sculptures, this.#skeletons);
     this.#sim = sim;
+    this.#dirty = true;
     this.#status.textContent = "loading avatar...";
     const url = (p: string) => `${this.#repoBase}/${p}`;
     sim
@@ -89,6 +96,7 @@ export default class RoomView extends HTMLElement {
       .then(() => {
         this.#loading = false;
         sim.update(this.#t);
+        this.#dirty = true;
         this.#caption();
       })
       .catch((e) => (this.#status.textContent = `avatar failed: ${e}`));
@@ -97,12 +105,14 @@ export default class RoomView extends HTMLElement {
   set objects(specs: ObjectSpec[]) {
     this.#objects = specs ?? [];
     this.#sculptures.clear();
+    this.#dirty = true;
     for (const spec of this.#objects) this.#sculptures.add(buildSculpture(spec).mesh);
   }
 
   set t(t: number) {
     this.#t = t;
     this.#sim?.update(t);
+    this.#dirty = true;
     this.#caption();
   }
 
@@ -113,6 +123,7 @@ export default class RoomView extends HTMLElement {
 
   set people(people: Joints[]) {
     this.#people = people ?? [];
+    this.#dirty = true;
     this.#caption();
     this.#skeletons.clear();
     for (const joints of this.#people) {

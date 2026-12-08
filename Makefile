@@ -11,7 +11,7 @@ setup: ## Install Python and Node dependencies (frozen)
 dev: ## Start the sim app (Vite picks a free port)
 	cd app && npm run dev
 
-demo: ## Start nodes, fusion and the app for a live demo (open the printed URL in Chrome)
+demo: ## One-page live demo: nodes, fusion and the indah dashboard (open the printed URL in Chrome)
 	uv run python scripts/demo.py
 
 lint: ## Ruff, pyright, tsc

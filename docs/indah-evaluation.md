@@ -4,7 +4,7 @@
 
 ![indah prototype](img/indah-dashboard-prototype.png)
 
-Run it next to `make demo` with the sim page open: `uv run --with indah python scripts/dashboard_indah.py`, then press "Connect to pipeline". indah is not a project dependency.
+Run `make demo` and open the printed URL. indah is not a project dependency; `make demo` fetches it with `uv run --with indah`.
 
 ## What it replaces well
 
@@ -29,7 +29,7 @@ The result is two pages: the sim page (room view, audio) and the indah page (pip
 
 `app/src/room-element.ts` is a `<posesim-room>` web component. It reuses `Sim`, so it draws the room, the sculptures, the animated avatar (driven by the sim time of each fused frame), orbit controls and one red skeleton per fused person. `npm run build:room` in `app/` bundles it, three.js included, into one file, `app/dist-room/room.js`, and `scripts/dashboard_indah.py` registers it through indah's `register_component(module=...)` seam. The Python side relays each fused skeleton to it as a prop.
 
-![room spike](img/indah-room-spike.png)
+![one-page demo](img/indah-dashboard-prototype.png)
 
 | Question | Result |
 |---|---|
@@ -41,11 +41,32 @@ The result is two pages: the sim page (room view, audio) and the indah page (pip
 
 Verified headless (MP3D-22): the avatar walks in the module and the red skeleton tracks it. Not tested: the sound, and the sim itself moving into the module. The sim still runs in the sim page, which feeds the camera frames, the ground truth and the audio.
 
-**Go/no-go: go, for the room view.** The blockers I expected (size, WebGL under the policy, asset serving) did not appear. The remaining work is deciding whether the sim page stays a separate headless feeder (my suggestion) or the sim moves into the module too.
+**Go/no-go: go.** The blockers I expected (size, WebGL under the policy, asset serving) did not appear.
+
+## One page (MP3D-23)
+
+Decision: **one page, three modules.** indah blocks iframes (its CSP has no `frame-src`), so the sim page cannot be embedded. Instead the simulation moved into the indah page as two more custom components, each under the 1 MB module limit:
+
+| Module | What it does | Size |
+|---|---|---|
+| `<posesim-room>` | the 3D room view: avatar, sculptures, skeletons, orbit | 786 KB (179 KB gzip) |
+| `<posesim-feeder>` | the simulation: renders the three cameras, sends JPEGs to the nodes, reports MPJPE to fusion | 766 KB (175 KB gzip) |
+| `<posesim-sound>` | the proximity tones (Tone.js), listening to fusion | 483 KB (111 KB gzip) |
+
+Tone.js is its own module because the feeder with Tone was 1,057 KB, 8 KB over the limit. Each module bundles its own three.js, so about 500 KB is duplicated: acceptable, and the limit is per module. The page's CSP lists the node and fusion websockets (`csp_connect_hosts`).
+
+`make demo` now starts the nodes, fusion and the indah dashboard (no Vite) and prints one URL. Headless check against the whole thing in one page: the simulation fed 223 frames, 222 were fused, MPJPE read 28 mm, the room view showed the avatar with its skeleton, and the sound module's gains rose as the avatar neared a sculpture (0.89 for the closest one).
+
+Trade-offs to know:
+- The tab must stay visible: browsers slow background tabs, and the feeder is a timer in the tab. The sim page had the same limit.
+- The room view now renders only when something changes, because a 60 FPS loop starved the feeder under software GL.
+- The sim page (`make dev`) still works on its own and is the development view; the pulse on sculptures is in the feeder's scene (the cameras see it), not in the room view.
+- Not heard: I could not play the audio here. The sound module computed the gains correctly, but whether it sounds right needs a browser with speakers.
+- Not measured: FPS on a real GPU (MP3D-17).
 
 ## Recommendation
 
-Use indah for the dashboard (FPS, timings, keypoints, MPJPE, and the room view as a module). Keep the sim page as the feeder: it renders the camera frames, holds ground truth and plays the sound. The room view can live in indah as a custom component (see the spike above), so one page is feasible.
+Use indah as the single demo page, as built above. Keep the sim page for development. The room view, the simulation and the sound all live in indah as custom components, so one page works.
 
 If one page matters more than the look, the cheaper alternative is to copy indah's colours and type into the existing dashboard.
 

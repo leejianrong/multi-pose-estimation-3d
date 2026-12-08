@@ -8,7 +8,10 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "typecheck": "tsc --noEmit",
-    "build:room": "vite build -c vite.room.config.ts",
+    "build:room": "MODULE=room vite build -c vite.module.config.ts",
+    "build:feeder": "MODULE=feeder vite build -c vite.module.config.ts",
+    "build:sound": "MODULE=sound vite build -c vite.module.config.ts",
+    "build:modules": "npm run build:room && npm run build:feeder && npm run build:sound",
     "test": "vitest run"
   },
   "devDependencies": {

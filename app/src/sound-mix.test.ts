@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { ProximityMixer, panFor, proximityGain, pulseIntensity, type Voice } from "./sound";
+import { ProximityMixer, panFor, proximityGain, pulseIntensity, type Voice } from "./sound-mix";
 
 class FakeVoice implements Voice {
   gain = -1;
