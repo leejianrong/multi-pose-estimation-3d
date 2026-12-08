@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { contactShadow, footprintEllipse } from "./contact-shadow";
 import { loadEnvironment } from "./lighting";
-import type { NamedLevel } from "./render";
+import type { NamedCondition, NamedLevel } from "./render";
 import type { SculptureObject } from "./objects";
 import type { Pt } from "./proximity";
 import type { GtSkeleton, RoomConfig, SurfaceTextures } from "./types";
@@ -42,7 +42,7 @@ export class Sim {
   private wallSize: [number, number, number];
   private yawOffset = 0;
 
-  constructor(private cfg: RoomConfig, readonly level: NamedLevel) {
+  constructor(private cfg: RoomConfig, readonly level: NamedLevel, readonly condition: NamedCondition = { name: "baseline" }) {
     const [W, D, H] = cfg.size;
     this.scene.background = new THREE.Color(0xd9dde3);
     const floor = new THREE.Mesh(
@@ -84,12 +84,13 @@ export class Sim {
     }
     const light = cfg.lighting;
     floor.receiveShadow = true;
-    this.scene.environmentIntensity = light.environment_intensity;
-    this.scene.userData.lighting = { exposure: light.exposure, level };
+    const c = condition;
+    this.scene.environmentIntensity = light.environment_intensity * (c.environment_scale ?? 1);
+    this.scene.userData.lighting = { exposure: c.exposure ?? light.exposure, level };
     // Image-based light does the ambient work; a soft-shadowed key light gives direction.
-    this.scene.add(new THREE.HemisphereLight(0xffffff, 0x667788, level.fill_light_intensity));
-    const sun = new THREE.DirectionalLight(0xfff4e6, level.key_light_intensity);
-    sun.position.set(2, -3, 6);
+    this.scene.add(new THREE.HemisphereLight(c.fill_color ?? 0xffffff, c.fill_ground_color ?? 0x667788, level.fill_light_intensity * (c.fill_scale ?? 1)));
+    const sun = new THREE.DirectionalLight(c.key_color ?? 0xfff4e6, level.key_light_intensity * (c.key_scale ?? 1));
+    sun.position.set(...(c.key_position ?? [2, -3, 6]));
     sun.castShadow = level.shadows;
     sun.shadow.mapSize.set(level.shadow_map_size || 1, level.shadow_map_size || 1);
     sun.shadow.camera.left = -W / 2;
@@ -98,7 +99,7 @@ export class Sim {
     sun.shadow.camera.bottom = -D / 2;
     sun.shadow.camera.near = 0.5;
     sun.shadow.camera.far = 14;
-    sun.shadow.radius = 4;
+    sun.shadow.radius = c.shadow_radius ?? 4;
     sun.shadow.bias = -0.0005;
     sun.shadow.normalBias = 0.02;
     this.scene.add(sun);

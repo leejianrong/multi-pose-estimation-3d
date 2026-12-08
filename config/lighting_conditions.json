@@ -1,0 +1,51 @@
+{
+  "baseline": {},
+  "dim": {
+    "description": "Evening or an unlit corner: every light at 15% with the exposure left fixed, as a camera with auto-exposure off would see it.",
+    "environment_scale": 0.15,
+    "key_scale": 0.15,
+    "fill_scale": 0.15
+  },
+  "backlit": {
+    "description": "A bright window behind the person as the cameras see them: strong light from the +Y wall, little else.",
+    "environment_scale": 0.35,
+    "key_scale": 2.4,
+    "key_position": [
+      0,
+      5,
+      2.2
+    ],
+    "fill_scale": 0.4
+  },
+  "warm_cool": {
+    "description": "Mixed colour temperature: a warm tungsten key from one side, a cool daylight fill from the other.",
+    "key_color": "#ff9a4a",
+    "key_position": [
+      3.5,
+      -1,
+      3
+    ],
+    "fill_color": "#6f9bff",
+    "fill_ground_color": "#3a4f8a",
+    "fill_scale": 2.4,
+    "environment_scale": 0.5
+  },
+  "hard_shadow": {
+    "description": "Low sun through a window: one hard-edged key light at a shallow angle, little fill, so the person throws a long sharp shadow and half of them is dark.",
+    "environment_scale": 0.15,
+    "key_scale": 2.2,
+    "key_position": [
+      5,
+      -1.5,
+      1.6
+    ],
+    "fill_scale": 0.2,
+    "shadow_radius": 0
+  },
+  "very_dim": {
+    "description": "Barely lit: every light at 4%, exposure fixed. Finds where detection gives out.",
+    "environment_scale": 0.04,
+    "key_scale": 0.04,
+    "fill_scale": 0.04
+  }
+}

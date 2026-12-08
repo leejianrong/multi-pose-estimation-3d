@@ -46,6 +46,8 @@ def render(args: argparse.Namespace, run_dir: Path) -> dict[str, Any]:
         url = f"http://127.0.0.1:{port}/?render=1&duration={args.duration}&fps={args.fps}"
         if args.quality:
             url += f"&quality={args.quality}"
+        if args.condition:
+            url += f"&condition={args.condition}"
         out = subprocess.run(
             ["node", "scripts/render_frames.mjs", url, str(run_dir / "frames"), str(args.timeout)],
             cwd=ROOT / "app",
@@ -147,6 +149,7 @@ def main() -> int:
     ap.add_argument("--duration", type=float, default=20, help="sim seconds")
     ap.add_argument("--fps", type=float, default=10)
     ap.add_argument("--quality", help="render level from config/render.json")
+    ap.add_argument("--condition", help="lighting condition from config/lighting_conditions.json")
     ap.add_argument("--timeout", type=float, default=900, help="render timeout, seconds")
     ap.add_argument("--det-interval", type=int, default=3)
     ap.add_argument("--frames-from", type=Path, help="replay this run's frames, skip rendering")
@@ -166,6 +169,7 @@ def main() -> int:
     scored = score(result["skeletons"], gt)
     report: dict[str, Any] = {
         "quality": render_report["quality"],
+        "condition": render_report.get("condition", "baseline"),
         "render": {
             "total_s": render_report["render_total_s"],
             "per_frame_ms": render_report["render_total_s"] * 1000 / render_report["frames"],
