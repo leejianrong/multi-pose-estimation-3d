@@ -32,6 +32,19 @@ function subscribe<T>(url: string, onMsg: (m: T) => void): () => boolean {
   return () => ws.readyState === WebSocket.OPEN;
 }
 
+/** A reconnecting websocket we only write to; messages sent while it is down are dropped. */
+function sender(url: string): (m: unknown) => void {
+  let ws: WebSocket;
+  const open = () => {
+    ws = new WebSocket(url);
+    ws.onclose = () => setTimeout(open, 1000);
+  };
+  open();
+  return (m) => {
+    if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(m));
+  };
+}
+
 async function main(): Promise<void> {
   const root = document.getElementById("app")!;
   const cfg = await json<RoomConfig>("/repo/config/room.json");
@@ -58,8 +71,11 @@ async function main(): Promise<void> {
   const poseUp = new Map<string, () => boolean>();
   for (const c of calibs)
     poseUp.set(c.id, subscribe<Pose2D>(`ws://${host}:${cfg.services.nodes[c.id]}/poses`, (m) => dash.onPose2D(m)));
+  // Ground truth exists only here, so report this frame's error to fusion for other dashboards.
+  const reportAccuracy = sender(`ws://${host}:${cfg.services.fusion}/accuracy`);
   const fusionUp = subscribe<Skeleton3D>(`ws://${host}:${cfg.services.fusion}`, (m) => {
-    dash.onSkeleton(m, streamer.sentAt.get(m.frame_id));
+    const err = dash.onSkeleton(m, streamer.sentAt.get(m.frame_id));
+    if (err !== null) reportAccuracy({ frame_id: m.frame_id, mpjpe_mm: err * 1000 });
     const nearest: Record<string, number> = {};
     for (const person of m.people) {
       const pelvis = pelvisXY(person.joints);

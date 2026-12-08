@@ -154,17 +154,19 @@ export class Dashboard {
     ctx.fillText(`${p.camera_id} f${p.frame_id}`, 4, 12);
   }
 
-  onSkeleton(s: Skeleton3D, sentAtMs?: number): void {
+  /** Returns this frame's MPJPE in metres, or null when there is no person or no ground truth for it. */
+  onSkeleton(s: Skeleton3D, sentAtMs?: number): number | null {
     this.skeletons++;
     this.fusionStats.addAll(s.timings_ms);
     if (sentAtMs !== undefined) this.e2e.push(performance.now() - sentAtMs);
     const person = s.people[0];
     setLines(this.estLines, person?.joints ?? null);
-    if (!person) return;
+    if (!person) return null;
     this.framesWithPerson++;
     const gt = this.gtByFrame.get(s.frame_id);
     const e = gt ? mpjpe(gt, person.joints) : null;
     if (e !== null) this.errors.push(e);
+    return e;
   }
 
   onZoneEvent(e: ZoneEvent): void {

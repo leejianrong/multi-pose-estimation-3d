@@ -33,6 +33,13 @@ class Pose2D(BaseModel):
     timings_ms: dict[str, float] = {}
 
 
+class Accuracy(BaseModel):
+    """Sim page -> fusion -> dashboards: ground-truth error for one fused frame."""
+
+    frame_id: int
+    mpjpe_mm: float
+
+
 class Person3D(BaseModel):
     track_id: int
     joints: list[list[float] | None]  # 17 x [x, y, z, conf] in metres, room frame, or None

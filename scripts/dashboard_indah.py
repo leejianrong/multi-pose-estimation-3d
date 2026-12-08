@@ -8,7 +8,7 @@ It connects to the camera nodes' /poses and the fusion websocket, so it shows wh
 produces: per-camera FPS and latency, a timing chart, 2D keypoints per camera and a top-down
 room map.
 The camera tiles show the node's /preview image (about 2 per second) with that frame's keypoints.
-It cannot show ground truth or MPJPE: those exist only in the sim page.
+MPJPE comes from the sim page, which reports it to fusion on /accuracy.
 """
 
 # pyright: basic
@@ -34,6 +34,7 @@ W, H = ROOM["camera_width"], ROOM["camera_height"]
 RW, RH = ROOM["size"][0], ROOM["size"][1]
 HOST = "127.0.0.1"
 FPS_TARGET = 10.0
+MPJPE_TARGET_MM = 80.0
 COLORS = {"cam0": "#2f6f8f", "cam1": "#b0583a", "cam2": "#6b8f4e"}
 
 
@@ -77,6 +78,9 @@ class Monitor:
         self.image = {c: indah.Signal(TILE) for c in self.cams}
         self._kp_by_frame = {c: {} for c in self.cams}
         self.people = indah.Signal("0")
+        self.mpjpe = indah.Signal("-")
+        self.mpjpe_tone = indah.Signal("neutral")
+        self._errors = deque(maxlen=100)
         self.fuse_wait_ms = indah.Signal("-")
         self.floor = indah.Signal([])
         self.chart = indah.Chart(
@@ -118,6 +122,13 @@ class Monitor:
         uri = "data:image/jpeg;base64," + base64.b64encode(data[4 + n :]).decode()
         pts = self._kp_by_frame[cam].get(header["frame_id"], [])
         indah.batch(lambda: (self.image[cam].set(uri), self.keypoints[cam].set(pts)))
+
+    def on_accuracy(self, m: dict) -> None:
+        """The sim page's ground-truth error for one frame (relayed by fusion on /accuracy)."""
+        self._errors.append(m["mpjpe_mm"])
+        value = median(self._errors)
+        self.mpjpe.set(f"{value:.0f} mm")
+        self.mpjpe_tone.set("ok" if value <= MPJPE_TARGET_MM else "warn")
 
     def on_skeleton(self, m: dict) -> None:
         self.people.set(str(len(m["people"])))
@@ -162,9 +173,10 @@ def build() -> indah.Session:
             )
         url = f"ws://{HOST}:{ROOM['services']['fusion']}"
         started.append(asyncio.create_task(listen(url, mon.on_skeleton)))
+        started.append(asyncio.create_task(listen(url + "/accuracy", mon.on_accuracy)))
 
     stats = indah.Grid(
-        columns=4,
+        columns=5,
         children=[
             *[
                 indah.Stat(
@@ -176,6 +188,12 @@ def build() -> indah.Session:
                 for c in mon.cams
             ],
             indah.Stat(lambda: mon.people.value, label="People in 3D"),
+            indah.Stat(
+                lambda: mon.mpjpe.value,
+                label="MPJPE (median of 100)",
+                tone=lambda: mon.mpjpe_tone.value,
+                help=f"target {MPJPE_TARGET_MM:.0f} mm",
+            ),
         ],
     )
     tiles = indah.Grid(
