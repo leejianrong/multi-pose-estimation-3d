@@ -7,7 +7,7 @@ import { Sim } from "./sim";
 import { PENTATONIC_HZ, ProximityMixer, ToneVoice, pulseIntensity, startOnGesture } from "./sound";
 import { waitingBanner } from "./status";
 import { Streamer } from "./streamer";
-import type { Calibration, Pose2D, RoomConfig, Skeleton3D } from "./types";
+import type { Calibration, GtSkeleton, Pose2D, RoomConfig, Skeleton3D } from "./types";
 
 const q = new URLSearchParams(location.search);
 const scenario = q.get("scenario") !== null;
@@ -46,6 +46,42 @@ function sender(url: string): (m: unknown) => void {
   };
 }
 
+/**
+ * Offline render (?render=1): draw the scripted scenario as fast as the machine allows, with no
+ * services running, and hand each camera's JPEG to the driver (`window.__saveFrame`, exposed by
+ * app/scripts/render_frames.mjs). The pipeline can then play the files back at the true camera rate.
+ * Open loop: the sculptures do not pulse, since nothing is fed back from the pipeline.
+ */
+async function renderOffline(sim: Sim, calibs: Calibration[], fps: number, duration: number, quality: string): Promise<void> {
+  const save = (window as unknown as { __saveFrame: (cam: string, frame: number, b64: string) => Promise<void> }).__saveFrame;
+  const streamer = new Streamer(calibs, null);
+  const gt: Record<number, GtSkeleton> = {};
+  const t0 = performance.now();
+  const frames = Math.round(duration * fps);
+  for (let i = 0; i < frames; i++) {
+    sim.update(i / fps); // sim clock, so the recording does not depend on how long rendering took
+    gt[i] = sim.groundTruth();
+    const { packets } = await streamer.render(sim.scene, i);
+    for (const { rig, jpeg } of packets) {
+      const url = await new Promise<string>((res) => {
+        const r = new FileReader();
+        r.onload = () => res(r.result as string);
+        r.readAsDataURL(new Blob([jpeg]));
+      });
+      await save(rig.calib.id, i, url.slice(url.indexOf(",") + 1));
+    }
+  }
+  (window as unknown as { __report: unknown }).__report = {
+    quality,
+    frames,
+    fps,
+    render_total_s: (performance.now() - t0) / 1000,
+    render_stage_ms: streamer.stats.summary(),
+    gt_by_frame: gt,
+  };
+  document.title = "DONE";
+}
+
 async function main(): Promise<void> {
   const root = document.getElementById("app")!;
   const cfg = await json<RoomConfig>("/repo/config/room.json");
@@ -66,6 +102,7 @@ async function main(): Promise<void> {
   const gains: Record<string, number> = {};
   await sim.loadLighting(`/repo/${cfg.lighting.hdri}`);
   await sim.load(`/repo/${cfg.avatar.path}`, `/repo/${cfg.avatar.animation_path}`, cfg.avatar.clip);
+  if (q.get("render") !== null) return renderOffline(sim, calibs, camFps, duration, level.name);
   const streamer = new Streamer(calibs, cfg.services.nodes, host);
   const dash = new Dashboard(root, sim.scene, calibs.map((c) => c.id), !scenario);
   dash.browserStats = streamer.stats;

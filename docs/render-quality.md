@@ -19,3 +19,11 @@ Headless Chromium on software GL (SwiftShader), this machine has no GPU. 20 s sc
 | realistic | 266 and 242 ms | 3.0 and 3.0 FPS | 29.4 and 29.3 mm | 100% | 27 and 21 FPS | pass |
 
 Reading it: realistic costs about 2.2 times the capture time of draft, and about half of that extra cost is the shadows. Accuracy moved by about 1 mm across levels, which is within what two runs can tell apart. Node capacity stayed above the 10 FPS target everywhere. These speeds are software-rendering numbers: they say how the levels compare, not how fast a GPU machine would be (MP3D-17).
+
+## Offline render, then replay (MP3D-60)
+
+Rendering need not be real time. `scripts/run_recorded.py` renders the scripted scenario to JPEG files first (`?render=1`, sim clock stepped per frame, no services running), then starts the camera nodes and fusion and replays the files at the true camera rate with sim-clock timestamps. The nodes and fusion run at their own speed, undisturbed by the renderer, and the report scores them the same way as `run_scenario.py`. `--frames-from runs/<id>` replays an earlier recording without rendering.
+
+Realistic level, 20 s at 10 FPS, software GL (2026-12-08): rendering took 43 s (214 ms per frame, offline, so it does not limit the pipeline), replay ran at 10.0 FPS with a person in 100% of frames, median MPJPE 29.6 mm (live run: about 29.3 mm), node capacity 26 to 47 FPS.
+
+Limits: the recording is open loop, so sculptures do not pulse, and interactive modes still need live rendering. Frames are a JPEG sequence (MJPEG-like), not a video container. The replay does not exercise video decoding, which a real camera would.

@@ -29,9 +29,10 @@ export class Streamer {
   readonly stats = new StageStats();
   readonly captureTimes: number[] = [];
 
+  /** `ports` null: no sockets, for offline rendering (use `render`, not `capture`). */
   constructor(
     calibs: Calibration[],
-    ports: Record<string, number>,
+    ports: Record<string, number> | null,
     host = "127.0.0.1",
   ) {
     this.canvas = document.createElement("canvas");
@@ -40,18 +41,34 @@ export class Streamer {
     this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: false });
     this.renderer.setSize(this.canvas.width, this.canvas.height, false);
     for (const c of calibs) {
-      const ws = new WebSocket(`ws://${host}:${ports[c.id]}/frames`);
-      ws.binaryType = "arraybuffer";
+      const ws = (ports ? new WebSocket(`ws://${host}:${ports[c.id]}/frames`) : null) as WebSocket;
+      if (ws) ws.binaryType = "arraybuffer";
       this.rigs.push({ calib: c, camera: cameraFromCalibration(c), ws });
     }
   }
 
   get connected(): boolean {
-    return this.rigs.every((r) => r.ws.readyState === WebSocket.OPEN);
+    return this.rigs.every((r) => r.ws?.readyState === WebSocket.OPEN);
   }
 
   /** Render every camera for this frame, return the bitmaps (for tiles) and send the JPEGs. */
   async capture(scene: THREE.Scene, frameId: number, tCapture: number): Promise<Map<string, ImageBitmap>> {
+    const { bitmaps, packets } = await this.render(scene, frameId);
+    // Send all three together. Rendering the cameras one after another takes a few hundred ms in
+    // software GL, which would spread one frame's images further apart than fusion's matching
+    // window; real cameras are triggered together, so the images of a frame leave together too.
+    for (const { rig, jpeg } of packets) {
+      if (rig.ws.readyState === WebSocket.OPEN)
+        rig.ws.send(packFrame({ camera_id: rig.calib.id, frame_id: frameId, t_capture: tCapture }, jpeg));
+    }
+    return bitmaps;
+  }
+
+  /** Render every camera and encode the JPEGs, without sending anything. */
+  async render(
+    scene: THREE.Scene,
+    frameId: number,
+  ): Promise<{ bitmaps: Map<string, ImageBitmap>; packets: { rig: CameraRig; jpeg: ArrayBuffer }[] }> {
     const bitmaps = new Map<string, ImageBitmap>();
     const t0 = performance.now();
     this.sentAt.set(frameId, t0);
@@ -71,15 +88,8 @@ export class Streamer {
       this.stats.add("encode_ms", performance.now() - t3);
       packets.push({ rig, jpeg: await blob.arrayBuffer() });
     }
-    // Send all three together. Rendering the cameras one after another takes a few hundred ms in
-    // software GL, which would spread one frame's images further apart than fusion's matching
-    // window; real cameras are triggered together, so the images of a frame leave together too.
-    for (const { rig, jpeg } of packets) {
-      if (rig.ws.readyState === WebSocket.OPEN)
-        rig.ws.send(packFrame({ camera_id: rig.calib.id, frame_id: frameId, t_capture: tCapture }, jpeg));
-    }
     this.stats.add("capture_frame_ms", performance.now() - t0);
     this.captureTimes.push(t0);
-    return bitmaps;
+    return { bitmaps, packets };
   }
 }
