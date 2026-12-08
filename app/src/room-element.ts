@@ -106,6 +106,7 @@ export default class RoomView extends HTMLElement {
     const sim = new Sim(cfg, resolveLevel(this.#render, this.#quality));
     sim.scene.add(this.#sculptures, this.#skeletons);
     this.#sim = sim;
+    this.#rebuildObjects(); // the shadows need the level, so objects set earlier are built again
     this.#dirty = true;
     this.#status.textContent = "loading avatar...";
     const url = (p: string) => `${this.#repoBase}/${p}`;
@@ -123,9 +124,18 @@ export default class RoomView extends HTMLElement {
 
   set objects(specs: ObjectSpec[]) {
     this.#objects = specs ?? [];
+    this.#rebuildObjects();
+  }
+
+  #rebuildObjects(): void {
     this.#sculptures.clear();
     this.#dirty = true;
-    for (const spec of this.#objects) this.#sculptures.add(buildSculpture(spec).mesh);
+    for (const spec of this.#objects) {
+      const o = buildSculpture(spec);
+      this.#sculptures.add(o.mesh);
+      const shadow = this.#sim?.sculptureShadow(o.footprint);
+      if (shadow) this.#sculptures.add(shadow);
+    }
   }
 
   set t(t: number) {

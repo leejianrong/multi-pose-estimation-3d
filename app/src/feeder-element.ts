@@ -100,7 +100,7 @@ export default class Feeder extends HTMLElement {
   async #run(cfg: RoomConfig, calibs: Calibration[], specs: ObjectSpec[]): Promise<void> {
     const sim = new Sim(cfg, resolveLevel(this.#render!, this.#quality));
     const sculptures = specs.map(buildSculpture);
-    for (const o of sculptures) sim.scene.add(o.mesh);
+    for (const o of sculptures) sim.addSculpture(o);
     const url = (p: string) => `${this.#repoBase}/${p}`;
     this.#caption.textContent = "simulation: loading avatar";
     await sim.loadRoom(url);

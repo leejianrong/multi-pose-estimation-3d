@@ -4,6 +4,7 @@ export interface RenderLevel {
   shadow_map_size: number;
   environment: boolean; // image-based light and reflections
   tone_mapping: boolean;
+  contact_shadows: boolean; // soft disc under the figure and each sculpture
   key_light_intensity: number;
   fill_light_intensity: number;
 }

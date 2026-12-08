@@ -31,3 +31,9 @@ Limits: the recording is open loop, so sculptures do not pulse, and interactive 
 ## Room surfaces (MP3D-26)
 
 The floor is a wood deck and the walls are plaster, both CC0 Poly Haven PBR sets at 1k (diffuse, normal, roughness; `config/room.json` `surfaces`, `ASSETS.md`), with a baseboard along every wall. Flat grey planes gave the detector an unrealistically clean background. The floor grid is now dashboard-only (layer 1) because a painted grid would show in every camera image. Realistic scenario with the textures: median MPJPE 29.0 mm, person frames 100% (before: about 29.3 mm). Images: `docs/img/camera-lit-cam0.jpg` (camera) and `docs/img/room.png` (dashboard).
+
+## Contact shadows (MP3D-27)
+
+A soft dark disc under the avatar and under each sculpture (`contact_shadows` per level in `config/render.json`, on at every level). It is a textured plane, not a shadow map, so it costs one extra draw per object and works on the draft and normal levels that have no real shadows; on realistic it adds grounding where the key light's shadow is soft. Image: `docs/img/camera-contact-shadow-cam1.jpg`.
+
+Cost per frame of three camera images (software GL, 20 s scenario, 2026-12-09): capture 240 ms on realistic and 226 ms on normal, against 210 to 266 ms and 163 to 197 ms before; the difference is inside run-to-run spread, and the render call itself stays under 1 ms (the time is in JPEG encoding). Median MPJPE 28.6 mm (realistic) and 28.5 mm (normal), person frames 100%. Note the normal figure also includes the PBR textures from MP3D-26, so the capture comparison for that level is not clean.
