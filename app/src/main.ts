@@ -62,6 +62,7 @@ async function main(): Promise<void> {
   );
   if (!scenario) startOnGesture();
   const gains: Record<string, number> = {};
+  await sim.loadLighting(`/repo/${cfg.lighting.hdri}`);
   await sim.load(`/repo/${cfg.avatar.path}`, `/repo/${cfg.avatar.animation_path}`, cfg.avatar.clip);
   const streamer = new Streamer(calibs, cfg.services.nodes, host);
   const dash = new Dashboard(root, sim.scene, calibs.map((c) => c.id), !scenario);

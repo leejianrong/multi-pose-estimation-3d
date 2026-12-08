@@ -16,6 +16,7 @@ export interface RoomConfig {
   cameras: { id: string }[];
   avatar: { path: string; animation_path: string; clip: string; path_radius: number; speed_mps: number; shoulder_to_ankle_m: number };
   services: { nodes: Record<string, number>; fusion: number };
+  lighting: { hdri: string; environment_intensity: number; exposure: number; key_light_intensity: number; fill_light_intensity: number };
 }
 
 export type Joint3 = [number, number, number];

@@ -2,6 +2,7 @@ import * as THREE from "three";
 import type { Calibration } from "./types";
 import { cameraFromCalibration } from "./cameras";
 import { StageStats } from "./metrics";
+import { prepareRender } from "./lighting";
 
 export interface CameraRig {
   calib: Calibration;
@@ -54,8 +55,10 @@ export class Streamer {
     const bitmaps = new Map<string, ImageBitmap>();
     const t0 = performance.now();
     this.sentAt.set(frameId, t0);
+    const packets: { rig: CameraRig; jpeg: ArrayBuffer }[] = [];
     for (const rig of this.rigs) {
       const t1 = performance.now();
+      prepareRender(this.renderer, scene);
       this.renderer.render(scene, rig.camera);
       const t2 = performance.now();
       bitmaps.set(rig.calib.id, await createImageBitmap(this.canvas)); // forces the GL work to finish
@@ -66,11 +69,14 @@ export class Streamer {
       this.stats.add("render_ms", t2 - t1);
       this.stats.add("bitmap_ms", t3 - t2);
       this.stats.add("encode_ms", performance.now() - t3);
-      if (rig.ws.readyState === WebSocket.OPEN) {
-        rig.ws.send(
-          packFrame({ camera_id: rig.calib.id, frame_id: frameId, t_capture: tCapture }, await blob.arrayBuffer()),
-        );
-      }
+      packets.push({ rig, jpeg: await blob.arrayBuffer() });
+    }
+    // Send all three together. Rendering the cameras one after another takes a few hundred ms in
+    // software GL, which would spread one frame's images further apart than fusion's matching
+    // window; real cameras are triggered together, so the images of a frame leave together too.
+    for (const { rig, jpeg } of packets) {
+      if (rig.ws.readyState === WebSocket.OPEN)
+        rig.ws.send(packFrame({ camera_id: rig.calib.id, frame_id: frameId, t_capture: tCapture }, jpeg));
     }
     this.stats.add("capture_frame_ms", performance.now() - t0);
     this.captureTimes.push(t0);
