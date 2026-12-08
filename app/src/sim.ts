@@ -1,7 +1,10 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
+import { contactShadow, footprintEllipse } from "./contact-shadow";
 import { loadEnvironment } from "./lighting";
 import type { NamedLevel } from "./render";
+import type { SculptureObject } from "./objects";
+import type { Pt } from "./proximity";
 import type { GtSkeleton, RoomConfig, SurfaceTextures } from "./types";
 
 THREE.Object3D.DEFAULT_UP.set(0, 0, 1); // room frame: Z up, +Y front
@@ -107,6 +110,29 @@ export class Sim {
     box.layers.set(1); // dashboard only
     this.scene.add(box);
     this.scene.add(this.avatar);
+    if (level.contact_shadows) {
+      this.avatarShadow = contactShadow(0.45, 0.45, 0.5);
+      this.scene.add(this.avatarShadow);
+    }
+  }
+
+  private avatarShadow?: THREE.Mesh;
+
+  /** Put a sculpture in the room with its floor shadow. */
+  addSculpture(o: SculptureObject): void {
+    this.scene.add(o.mesh);
+    const shadow = this.sculptureShadow(o.footprint);
+    if (shadow) this.scene.add(shadow);
+  }
+
+  /** The soft floor shadow for a sculpture's footprint, or null on a level without contact shadows. */
+  sculptureShadow(footprint: Pt[]): THREE.Mesh | null {
+    if (!this.level.contact_shadows) return null;
+    const e = footprintEllipse(footprint, 1.35);
+    const m = contactShadow(e.rx, e.ry, 0.55);
+    m.position.x = e.cx;
+    m.position.y = e.cy;
+    return m;
   }
 
   /**
@@ -204,6 +230,7 @@ export class Sim {
     const th = (v * t) / r;
     this.avatar.position.set(r * Math.cos(th), r * Math.sin(th), 0);
     this.avatar.rotation.z = th + Math.PI / 2 + this.yawOffset; // facing the tangent
+    this.avatarShadow?.position.set(this.avatar.position.x, this.avatar.position.y, 0.004);
     this.pose(t);
     this.avatar.updateMatrixWorld(true);
   }

@@ -90,7 +90,7 @@ async function main(): Promise<void> {
   const sim = new Sim(cfg, level);
   const { objects: specs } = await json<{ objects: ObjectSpec[] }>("/repo/config/objects.json");
   const sculptures = specs.map(buildSculpture);
-  for (const o of sculptures) sim.scene.add(o.mesh);
+  for (const o of sculptures) sim.addSculpture(o);
   const zones = new ZoneTracker();
   // Silent in headless scenario runs: no audio device, and the pulse alone is enough to check.
   const voiceFor = (i: number) => (scenario ? { setGain() {}, setPan() {} } : new ToneVoice(PENTATONIC_HZ[i % PENTATONIC_HZ.length]));

@@ -8,7 +8,8 @@
       "environment": false,
       "tone_mapping": false,
       "key_light_intensity": 1.6,
-      "fill_light_intensity": 1.4
+      "fill_light_intensity": 1.4,
+      "contact_shadows": true
     },
     "normal": {
       "shadows": false,
@@ -16,7 +17,8 @@
       "environment": true,
       "tone_mapping": true,
       "key_light_intensity": 2.2,
-      "fill_light_intensity": 0.25
+      "fill_light_intensity": 0.25,
+      "contact_shadows": true
     },
     "realistic": {
       "shadows": true,
@@ -24,7 +26,8 @@
       "environment": true,
       "tone_mapping": true,
       "key_light_intensity": 2.2,
-      "fill_light_intensity": 0.25
+      "fill_light_intensity": 0.25,
+      "contact_shadows": true
     }
   }
 }
