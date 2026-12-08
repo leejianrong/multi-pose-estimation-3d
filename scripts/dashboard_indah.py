@@ -246,8 +246,8 @@ def build() -> indah.Session:
 app = indah.create_app(session_factory=build)
 # indah has no static-files option, but its app is a plain Starlette app, so the avatar and
 # animation files can be served same-origin (the room module may fetch them under indah's CSP).
-from starlette.routing import Mount  # noqa: E402
-from starlette.staticfiles import StaticFiles  # noqa: E402
+from starlette.routing import Mount  # type: ignore[import-not-found]  # noqa: E402
+from starlette.staticfiles import StaticFiles  # type: ignore[import-not-found]  # noqa: E402
 
 app.router.routes.append(Mount("/posesim-assets", StaticFiles(directory=ROOT / "assets")))
 
