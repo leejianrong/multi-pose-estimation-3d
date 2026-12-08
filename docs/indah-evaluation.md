@@ -12,7 +12,7 @@ About 190 lines of Python gave:
 
 - Per-camera FPS as `Stat` cards, coloured warn/ok against the 10 FPS target.
 - A streaming `Chart` of node time per frame, one line per camera.
-- Keypoints per camera (`ImageOverlay` points) and a top-down room map with sculpture boxes and the person's pelvis.
+- Camera images with keypoints (`ImageOverlay` points) and a top-down room map with sculpture boxes and the person's pelvis.
 - Light and dark themes, card layout and typography, with no CSS written by us.
 
 It is a clear step up in looks from the hand-built dashboard, and it gets that from the framework's default design.
@@ -21,7 +21,7 @@ It is a clear step up in looks from the hand-built dashboard, and it gets that f
 
 - **The room view.** The 3D scene with orbit controls, the avatar, ground-truth and estimated skeletons and the pulsing sculptures is three.js in the sim page. indah has no 3D view. A custom component can ship an ES module that defines an element, so three.js could in principle be bundled into one, but I did not try it.
 - **Ground truth and MPJPE.** Ground truth exists only inside the sim page, so the indah dashboard cannot show accuracy.
-- **Camera images.** Frames go from the sim page to the nodes. The nodes do not publish them, so the tiles show keypoints on a blank background.
+- **Camera images** (solved, MP3D-19). Frames go from the sim page to the nodes, so the page cannot get them directly. Each node now serves its newest processed frame's JPEG on `/preview` (2 per second, the bytes as received, no re-encoding), and the tiles show it with that frame's keypoints.
 
 The result is two pages: the sim page (room view, audio) and the indah page (pipeline health).
 
@@ -31,7 +31,7 @@ Use indah for the pipeline dashboard (FPS, timings, keypoints, map), and keep th
 
 If one page matters more than the look, the cheaper alternative is to copy indah's colours and type into the existing dashboard.
 
-If we go ahead, the follow-ups are: let the nodes publish a small JPEG per frame so the tiles show real images, and send MPJPE from the sim page to fusion so an indah page can show it.
+If we go ahead, the remaining follow-up is sending MPJPE from the sim page so an indah page can show it (MP3D-20).
 
 ## Not verified
 

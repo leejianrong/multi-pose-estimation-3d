@@ -1,6 +1,7 @@
 """camera-node: frames in, Pose2D out (ADR-0002). One process per camera.
 
-WebSocket endpoints on one port: /frames (sim pushes frames), /poses (fusion subscribes).
+WebSocket endpoints on one port: /frames (sim pushes frames), /poses (fusion subscribes),
+/preview (viewers get the newest processed frame's JPEG at a low rate, for dashboards).
 """
 
 from __future__ import annotations
@@ -16,7 +17,7 @@ from websockets.asyncio.server import ServerConnection, serve
 
 from .calibration import load
 from .frame_source import FrameSource, SimSource
-from .messages import Pose2D
+from .messages import Pose2D, pack_frame, unpack_frame
 from .pose import PoseEstimator, RtmPoseEstimator
 
 log = logging.getLogger("camera_node")
@@ -28,12 +29,20 @@ class CameraNode:
         self.source = source
         self.estimator = estimator
         self.subscribers: set[ServerConnection] = set()
+        self.previewers: set[ServerConnection] = set()
+        self._received: dict[int, bytes] = {}  # last few JPEGs as received, by frame_id
+        # Newest frame whose pose was published, so a viewer can draw the poses on the same image.
+        self.latest_jpeg: tuple[int, bytes] | None = None
         self.processed = 0
         self._t_start = time.perf_counter()
 
     @property
     def fps(self) -> float:
         return self.processed / max(1e-6, time.perf_counter() - self._t_start)
+
+    def remember(self, frame_id: int, jpeg: bytes) -> None:
+        self._received[frame_id] = jpeg
+        self._received.pop(frame_id - 16, None)
 
     async def publish(self, msg: Pose2D) -> None:
         data = msg.model_dump_json()
@@ -50,6 +59,9 @@ class CameraNode:
             timings["decode_ms"] = frame.decode_ms
             timings["node_total_ms"] = (time.perf_counter() - t0) * 1000 + frame.decode_ms
             self.processed += 1
+            jpeg = self._received.get(frame.frame_id)
+            if jpeg is not None:
+                self.latest_jpeg = (frame.frame_id, jpeg)
             await self.publish(
                 Pose2D(
                     camera_id=self.camera_id,
@@ -61,7 +73,29 @@ class CameraNode:
             )
 
 
-async def serve_node(node: CameraNode, source: SimSource, host: str, port: int) -> None:
+async def preview_loop(node: CameraNode, fps: float) -> None:
+    """Send the newest processed frame's JPEG to previewers at most `fps` times a second.
+
+    The bytes are the ones the sim sent, so there is no extra encoding work on the node.
+    """
+    sent = -1
+    while True:
+        await asyncio.sleep(1 / fps)
+        latest = node.latest_jpeg
+        if latest is None or latest[0] == sent or not node.previewers:
+            continue
+        sent = latest[0]
+        data = pack_frame({"camera_id": node.camera_id, "frame_id": latest[0]}, latest[1])
+        for ws in list(node.previewers):
+            try:
+                await ws.send(data)
+            except Exception:
+                node.previewers.discard(ws)
+
+
+async def serve_node(
+    node: CameraNode, source: SimSource, host: str, port: int, preview_fps: float = 2.0
+) -> None:
     async def handler(ws: ServerConnection) -> None:
         path = ws.request.path if ws.request else ""
         if path.endswith("/poses"):
@@ -70,11 +104,19 @@ async def serve_node(node: CameraNode, source: SimSource, host: str, port: int) 
                 await ws.wait_closed()
             finally:
                 node.subscribers.discard(ws)
+        elif path.endswith("/preview"):
+            node.previewers.add(ws)
+            try:
+                await ws.wait_closed()
+            finally:
+                node.previewers.discard(ws)
         elif path.endswith("/frames"):
             async for data in ws:
                 if isinstance(data, bytes):
                     try:
                         source.push(data)
+                        header, jpeg = unpack_frame(data)
+                        node.remember(int(header["frame_id"]), jpeg)
                     except ValueError as e:
                         log.warning("bad frame dropped: %s", e)
         elif path.endswith("/status"):
@@ -83,14 +125,21 @@ async def serve_node(node: CameraNode, source: SimSource, host: str, port: int) 
             await ws.close(code=1008, reason="unknown path")
 
     async with serve(handler, host, port, max_size=8 * 1024 * 1024):
-        log.info("%s listening on ws://%s:%d (/frames, /poses)", node.camera_id, host, port)
-        task = asyncio.create_task(node.run())
+        log.info(
+            "%s listening on ws://%s:%d (/frames, /poses, /preview)", node.camera_id, host, port
+        )
+        tasks = [
+            asyncio.create_task(node.run()),
+            asyncio.create_task(preview_loop(node, preview_fps)),
+        ]
         try:
             await asyncio.Future()
         finally:
-            task.cancel()
-            with contextlib.suppress(asyncio.CancelledError):
-                await task
+            for task in tasks:
+                task.cancel()
+            for task in tasks:
+                with contextlib.suppress(asyncio.CancelledError):
+                    await task
 
 
 def main() -> None:
@@ -100,6 +149,7 @@ def main() -> None:
     ap.add_argument("--host", default="127.0.0.1")
     ap.add_argument("--port", type=int, required=True)
     ap.add_argument("--det-interval", type=int, default=3)
+    ap.add_argument("--preview-fps", type=float, default=2.0, help="max /preview rate")
     ap.add_argument("--threads", type=int, default=4, help="ONNX Runtime threads for this node")
     ap.add_argument(
         "--det-score",
@@ -121,7 +171,7 @@ def main() -> None:
             det_interval=args.det_interval, threads=args.threads, det_score_thr=args.det_score
         ),
     )
-    asyncio.run(serve_node(node, source, args.host, args.port))
+    asyncio.run(serve_node(node, source, args.host, args.port, args.preview_fps))
 
 
 if __name__ == "__main__":
