@@ -27,21 +27,21 @@ The result is two pages: the sim page (room view, audio) and the indah page (pip
 
 ## Spike: the 3D room view inside indah (MP3D-21)
 
-`app/src/room-element.ts` is a `<posesim-room>` web component: a three.js scene (grid floor, the seeded sculptures, orbit controls, one red skeleton per fused person). `npm run build:room` in `app/` bundles it, three.js included, into one file, `app/dist-room/room.js`, and `scripts/dashboard_indah.py` registers it through indah's `register_component(module=...)` seam. The Python side relays each fused skeleton to it as a prop.
+`app/src/room-element.ts` is a `<posesim-room>` web component. It reuses `Sim`, so it draws the room, the sculptures, the animated avatar (driven by the sim time of each fused frame), orbit controls and one red skeleton per fused person. `npm run build:room` in `app/` bundles it, three.js included, into one file, `app/dist-room/room.js`, and `scripts/dashboard_indah.py` registers it through indah's `register_component(module=...)` seam. The Python side relays each fused skeleton to it as a prop.
 
 ![room spike](img/indah-room-spike.png)
 
 | Question | Result |
 |---|---|
-| Size against indah's 1 MB module limit | 668 KB (150 KB gzipped) for the room, sculptures and orbit controls. 780 KB (177 KB gzipped) with GLTFLoader and AnimationMixer added, measured with a probe build. Both fit, with about 240 KB to spare. |
+| Size against indah's 1 MB module limit | 786 KB (179 KB gzipped) with the avatar loader and animation. The first spike without the avatar was 668 KB. About 240 KB to spare. |
 | WebGL under indah's CSP | Works. The element got a WebGL context and drew in headless Chromium with no CSP errors in the console. |
 | Orbit controls | Work: dragging on the canvas changed the image. |
 | Live skeleton | The red skeleton follows the pipeline. In a 30 s headless run the page received about 5 fused frames per second, matching what the browser sim produced there. A 10 FPS relay is untested. |
-| Avatar and animation assets | indah has no static-files option, but its app is a plain Starlette app, so a `Mount` appended to `app.router.routes` serves `assets/` same-origin. I confirmed the 7.6 MB animation file is served (HTTP 200, `model/gltf-binary`). No change to indah is needed. |
+| Avatar and animation assets | indah has no static-files option, but its app is a plain Starlette app, so a `Mount` appended to `app.router.routes` serves `assets/` same-origin at `/repo/assets`. The module loads the avatar and the walk clip from there, under indah's CSP, with no console errors (MP3D-22). No change to indah is needed. |
 
-Not tested: loading the avatar and playing the animation in the module (the size and the serving are checked, the loader under the CSP is not), the sound, and the sim itself moving into the module. The sim still runs in the sim page, which feeds the camera frames, the ground truth and the audio.
+Verified headless (MP3D-22): the avatar walks in the module and the red skeleton tracks it. Not tested: the sound, and the sim itself moving into the module. The sim still runs in the sim page, which feeds the camera frames, the ground truth and the audio.
 
-**Go/no-go: go, for the room view.** The blockers I expected (size, WebGL under the policy, asset serving) did not appear. The remaining work is bundling the avatar and animation into the module, and deciding whether the sim page stays a separate headless feeder (my suggestion) or the sim moves into the module too.
+**Go/no-go: go, for the room view.** The blockers I expected (size, WebGL under the policy, asset serving) did not appear. The remaining work is deciding whether the sim page stays a separate headless feeder (my suggestion) or the sim moves into the module too.
 
 ## Recommendation
 

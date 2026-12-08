@@ -1,11 +1,17 @@
 /**
  * <posesim-room>: the 3D room view as a single-file web component, for indah's custom-component
- * seam (ADR-0039 there). Props arrive as properties: `objects` (sculpture specs) and `people`
- * (one 17-joint array per person, room frame, metres). Spike for MP3D-21: no avatar, no audio.
+ * seam (ADR-0039 there). It reuses `Sim` for the room, the avatar and its animation, so it looks
+ * like the sim page's dashboard view. Props arrive as properties:
+ *   config    room.json (geometry, avatar)       objects  sculpture specs
+ *   people    one 17-joint array per fused person (room frame, metres)
+ *   t         sim time in seconds, which drives the avatar's walk
+ *   repoBase  URL prefix that serves the repo's `assets/` folder (same origin)
  */
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { buildSculpture, type ObjectSpec } from "./objects";
+import { Sim } from "./sim";
+import type { RoomConfig } from "./types";
 
 const BONES: [number, number][] = [
   [5, 7], [7, 9], [6, 8], [8, 10], [5, 6], [11, 12], [5, 11], [6, 12], [11, 13], [13, 15], [12, 14], [14, 16],
@@ -15,29 +21,30 @@ type Joints = (number[] | null)[];
 
 export default class RoomView extends HTMLElement {
   #canvas = document.createElement("canvas");
+  #status = document.createElement("div");
   #renderer?: THREE.WebGLRenderer;
-  #scene = new THREE.Scene();
   #camera = new THREE.PerspectiveCamera(50, 1.4, 0.1, 60);
-  #sculptures = new THREE.Group();
-  #people = new THREE.Group();
   #controls?: OrbitControls;
   #raf = 0;
+  #sim?: Sim;
+  #config?: RoomConfig;
+  #repoBase = "/repo";
   #objects: ObjectSpec[] = [];
+  #people: Joints[] = [];
+  #t = 0;
+  #loading = true;
+  #sculptures = new THREE.Group();
+  #skeletons = new THREE.Group();
 
   constructor() {
     super();
     const root = this.attachShadow({ mode: "open" });
-    this.#canvas.style.cssText = "width:100%;aspect-ratio:7/5;display:block;border-radius:8px;background:#1b2028";
-    root.append(this.#canvas);
+    this.#canvas.style.cssText = "width:100%;aspect-ratio:7/5;display:block;border-radius:8px;background:#d9dde3";
+    this.#status.style.cssText = "font:12px ui-monospace,monospace;color:var(--muted,#666);min-height:1.2em";
+    root.append(this.#canvas, this.#status);
     this.#camera.up.set(0, 0, 1);
     this.#camera.position.set(0, -8.5, 6);
-    this.#scene.add(new THREE.HemisphereLight(0xffffff, 0x667788, 1.4), this.#sculptures, this.#people);
-    const sun = new THREE.DirectionalLight(0xffffff, 2);
-    sun.position.set(3, -4, 6);
-    this.#scene.add(sun);
-    const grid = new THREE.GridHelper(8, 8, 0x445066, 0x2c3442);
-    grid.rotation.x = Math.PI / 2; // GridHelper lies in XZ; the room floor is XY (Z up)
-    this.#scene.add(grid);
+    this.#camera.layers.enable(1); // dashboard-only overlays such as the room outline
   }
 
   connectedCallback(): void {
@@ -53,7 +60,7 @@ export default class RoomView extends HTMLElement {
         this.#camera.updateProjectionMatrix();
       }
       this.#controls!.update();
-      this.#renderer!.render(this.#scene, this.#camera);
+      if (this.#sim) this.#renderer!.render(this.#sim.scene, this.#camera);
       this.#raf = requestAnimationFrame(loop);
     };
     loop();
@@ -65,18 +72,50 @@ export default class RoomView extends HTMLElement {
     this.#renderer?.dispose();
   }
 
+  set repoBase(v: string) {
+    this.#repoBase = v;
+  }
+
+  set config(cfg: RoomConfig) {
+    if (!cfg || cfg === this.#config) return;
+    this.#config = cfg;
+    const sim = new Sim(cfg);
+    sim.scene.add(this.#sculptures, this.#skeletons);
+    this.#sim = sim;
+    this.#status.textContent = "loading avatar...";
+    const url = (p: string) => `${this.#repoBase}/${p}`;
+    sim
+      .load(url(cfg.avatar.path), url(cfg.avatar.animation_path), cfg.avatar.clip)
+      .then(() => {
+        this.#loading = false;
+        sim.update(this.#t);
+        this.#caption();
+      })
+      .catch((e) => (this.#status.textContent = `avatar failed: ${e}`));
+  }
+
   set objects(specs: ObjectSpec[]) {
     this.#objects = specs ?? [];
     this.#sculptures.clear();
     for (const spec of this.#objects) this.#sculptures.add(buildSculpture(spec).mesh);
   }
-  get objects(): ObjectSpec[] {
-    return this.#objects;
+
+  set t(t: number) {
+    this.#t = t;
+    this.#sim?.update(t);
+    this.#caption();
+  }
+
+  #caption(): void {
+    if (this.#loading) return;
+    this.#status.textContent = `t = ${this.#t.toFixed(1)} s, ${this.#people.length} person(s) in 3D`;
   }
 
   set people(people: Joints[]) {
-    this.#people.clear();
-    for (const joints of people ?? []) {
+    this.#people = people ?? [];
+    this.#caption();
+    this.#skeletons.clear();
+    for (const joints of this.#people) {
       const pts: number[] = [];
       for (const [i, j] of BONES) {
         const p = joints[i];
@@ -84,7 +123,10 @@ export default class RoomView extends HTMLElement {
         if (p && q) pts.push(p[0], p[1], p[2], q[0], q[1], q[2]);
       }
       const g = new THREE.BufferGeometry().setAttribute("position", new THREE.Float32BufferAttribute(pts, 3));
-      this.#people.add(new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: 0xd73027 })));
+      const lines = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: 0xd73027, depthTest: false }));
+      lines.renderOrder = 10;
+      lines.frustumCulled = false;
+      this.#skeletons.add(lines);
     }
   }
 }

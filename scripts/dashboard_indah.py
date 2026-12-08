@@ -87,6 +87,7 @@ class Monitor:
         self.fuse_wait_ms = indah.Signal("-")
         self.floor = indah.Signal([])
         self.people3d = indah.Signal([])
+        self.sim_t = indah.Signal(0.0)
         self.chart = indah.Chart(
             series=[{"label": c, "stroke": COLORS[c]} for c in self.cams],
             title="Node time per frame (ms)",
@@ -136,7 +137,12 @@ class Monitor:
 
     def on_skeleton(self, m: dict) -> None:
         self.people.set(str(len(m["people"])))
-        self.people3d.set([p["joints"] for p in m["people"]])
+        indah.batch(
+            lambda: (
+                self.people3d.set([p["joints"] for p in m["people"]]),
+                self.sim_t.set(m["t_capture"]),  # the avatar walks to the same sim time
+            )
+        )
         self.fuse_wait_ms.set(f"{m['timings_ms'].get('fuse_ms', 0):.1f} ms")
         pts = []
         for p in m["people"]:
@@ -219,7 +225,16 @@ def build() -> indah.Session:
     room3d = (
         indah.Card(
             title="Room, 3D (three.js module)",
-            children=[indah.custom("posesim-room", objects=OBJECTS, people=mon.people3d)],
+            children=[
+                indah.custom(
+                    "posesim-room",
+                    config=ROOM,
+                    objects=OBJECTS,
+                    people=mon.people3d,
+                    t=mon.sim_t,
+                    repoBase="/repo",
+                )
+            ],
         )
         if ROOM_MODULE.exists()
         else None
@@ -249,7 +264,7 @@ app = indah.create_app(session_factory=build)
 from starlette.routing import Mount  # type: ignore[import-not-found]  # noqa: E402
 from starlette.staticfiles import StaticFiles  # type: ignore[import-not-found]  # noqa: E402
 
-app.router.routes.append(Mount("/posesim-assets", StaticFiles(directory=ROOT / "assets")))
+app.router.routes.append(Mount("/repo/assets", StaticFiles(directory=ROOT / "assets")))
 
 if __name__ == "__main__":
     indah.launch(app)
