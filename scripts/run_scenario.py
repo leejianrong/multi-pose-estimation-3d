@@ -14,7 +14,7 @@ import sys
 import time
 from pathlib import Path
 
-from posesim.scenario_checks import evaluate, node_capacity_fps
+from posesim.scenario_checks import baseline_for, evaluate, node_capacity_fps, regression_checks
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -137,6 +137,8 @@ def main() -> int:
         # Pass/fail uses node capacity, not end-to-end throughput: send_fps and node_fps are
         # reported but depend on the browser's rendering speed (software GL here).
         checks = evaluate(report, TARGETS, list(nodes))
+        gate = json.loads((ROOT / "config" / "regression_baseline.json").read_text())
+        checks |= regression_checks(report, baseline_for(gate, report.get("quality", "")))
     report["targets"] = TARGETS
     report["checks"] = checks
     report["passed"] = bool(checks) and all(checks.values())

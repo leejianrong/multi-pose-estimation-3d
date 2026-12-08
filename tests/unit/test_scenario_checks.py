@@ -1,4 +1,9 @@
-from posesim.scenario_checks import evaluate, node_capacity_fps
+from posesim.scenario_checks import (
+    baseline_for,
+    evaluate,
+    node_capacity_fps,
+    regression_checks,
+)
 
 TARGETS = {"mpjpe_median_mm_max": 80.0, "person_frame_ratio_min": 0.95, "node_fps_min": 10.0}
 
@@ -47,3 +52,54 @@ def test_accuracy_checks_are_unchanged():
     checks = evaluate(r, TARGETS, ["cam0"])
     assert checks["mpjpe_median"] is False
     assert checks["person_frame_ratio"] is False
+
+
+BASELINE = {
+    "mpjpe_median_mm": 28.6,
+    "person_frame_ratio": 1.0,
+    "mpjpe_rise_mm_max": 10.0,
+    "person_ratio_drop_max": 0.02,
+}
+
+
+def test_within_baseline_passes_the_gate():
+    r = report({"cam0": 40})  # 30.0 mm, every frame has a person
+    assert regression_checks(r, BASELINE) == {
+        "mpjpe_vs_baseline": True,
+        "person_ratio_vs_baseline": True,
+    }
+
+
+def test_gate_fails_when_error_rises_more_than_allowed():
+    r = report({"cam0": 40}) | {"mpjpe_median_mm": 39.0}  # +10.4 mm over baseline
+    assert regression_checks(r, BASELINE)["mpjpe_vs_baseline"] is False
+
+
+def test_one_lost_frame_in_two_hundred_is_not_a_regression():
+    r = report({"cam0": 40}) | {"frames_sent": 200, "frames_with_person": 199}
+    assert regression_checks(r, BASELINE)["person_ratio_vs_baseline"] is True
+
+
+def test_gate_fails_when_frames_lose_the_person():
+    r = report({"cam0": 40}) | {"frames_with_person": 90}
+    assert regression_checks(r, BASELINE)["person_ratio_vs_baseline"] is False
+
+
+def test_no_mpjpe_is_a_regression():
+    r = report({"cam0": 40}) | {"mpjpe_median_mm": None}
+    assert regression_checks(r, BASELINE)["mpjpe_vs_baseline"] is False
+
+
+def test_no_baseline_for_a_level_means_no_gate():
+    assert regression_checks(report({"cam0": 40}), None) == {}
+
+
+def test_baseline_file_gives_the_level_and_the_allowed_rise():
+    cfg = {
+        "mpjpe_rise_mm_max": 10.0,
+        "person_ratio_drop_max": 0.02,
+        "levels": {"realistic": {"mpjpe_median_mm": 28.6, "person_frame_ratio": 1.0}},
+    }
+    assert baseline_for(cfg, "realistic") == BASELINE
+    assert baseline_for(cfg, "draft") is None
+    assert baseline_for(cfg, "realistic", "dim") is None  # dim light is allowed to be worse

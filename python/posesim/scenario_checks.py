@@ -28,3 +28,35 @@ def evaluate(report: dict[str, Any], targets: dict[str, float], cams: list[str])
         "person_frame_ratio": ratio >= targets["person_frame_ratio_min"],
         "node_capacity": all(capacity.get(c, 0.0) >= targets["node_fps_min"] for c in cams),
     }
+
+
+def regression_checks(report: dict[str, Any], baseline: dict[str, float] | None) -> dict[str, bool]:
+    """Fail if error rose more than `mpjpe_rise_mm_max` over the stored baseline, or the share
+    of frames with a person dropped by more than `person_ratio_drop_max`.
+
+    No baseline for this render level means no gate (an empty result).
+    """
+    if baseline is None:
+        return {}
+    ratio = report["frames_with_person"] / max(1, report["frames_sent"])
+    mpjpe = report["mpjpe_median_mm"]
+    return {
+        "mpjpe_vs_baseline": mpjpe is not None
+        and mpjpe <= baseline["mpjpe_median_mm"] + baseline["mpjpe_rise_mm_max"],
+        "person_ratio_vs_baseline": ratio
+        >= baseline["person_frame_ratio"] - baseline["person_ratio_drop_max"],
+    }
+
+
+def baseline_for(
+    cfg: dict[str, Any], quality: str, condition: str = "baseline"
+) -> dict[str, float] | None:
+    """The stored baseline for a render level, or None for other conditions and unknown levels."""
+    level = cfg["levels"].get(quality)
+    if level is None or condition != "baseline":
+        return None
+    return {
+        **level,
+        "mpjpe_rise_mm_max": cfg["mpjpe_rise_mm_max"],
+        "person_ratio_drop_max": cfg["person_ratio_drop_max"],
+    }
