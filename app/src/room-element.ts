@@ -109,7 +109,7 @@ export default class RoomView extends HTMLElement {
     this.#dirty = true;
     this.#status.textContent = "loading avatar...";
     const url = (p: string) => `${this.#repoBase}/${p}`;
-    void sim.loadLighting(url(cfg.lighting.hdri)).then(() => (this.#dirty = true));
+    void sim.loadRoom(url).then(() => (this.#dirty = true));
     sim
       .load(url(cfg.avatar.path), url(cfg.avatar.animation_path), cfg.avatar.clip)
       .then(() => {

@@ -100,7 +100,7 @@ async function main(): Promise<void> {
   );
   if (!scenario) startOnGesture();
   const gains: Record<string, number> = {};
-  await sim.loadLighting(`/repo/${cfg.lighting.hdri}`);
+  await sim.loadRoom((p) => `/repo/${p}`);
   await sim.load(`/repo/${cfg.avatar.path}`, `/repo/${cfg.avatar.animation_path}`, cfg.avatar.clip);
   if (q.get("render") !== null) return renderOffline(sim, calibs, camFps, duration, level.name);
   const streamer = new Streamer(calibs, cfg.services.nodes, host);

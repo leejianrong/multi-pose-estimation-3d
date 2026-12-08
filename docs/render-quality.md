@@ -27,3 +27,7 @@ Rendering need not be real time. `scripts/run_recorded.py` renders the scripted 
 Realistic level, 20 s at 10 FPS, software GL (2026-12-08): rendering took 43 s (214 ms per frame, offline, so it does not limit the pipeline), replay ran at 10.0 FPS with a person in 100% of frames, median MPJPE 29.6 mm (live run: about 29.3 mm), node capacity 26 to 47 FPS.
 
 Limits: the recording is open loop, so sculptures do not pulse, and interactive modes still need live rendering. Frames are a JPEG sequence (MJPEG-like), not a video container. The replay does not exercise video decoding, which a real camera would.
+
+## Room surfaces (MP3D-26)
+
+The floor is a wood deck and the walls are plaster, both CC0 Poly Haven PBR sets at 1k (diffuse, normal, roughness; `config/room.json` `surfaces`, `ASSETS.md`), with a baseboard along every wall. Flat grey planes gave the detector an unrealistically clean background. The floor grid is now dashboard-only (layer 1) because a painted grid would show in every camera image. Realistic scenario with the textures: median MPJPE 29.0 mm, person frames 100% (before: about 29.3 mm). Images: `docs/img/camera-lit-cam0.jpg` (camera) and `docs/img/room.png` (dashboard).
