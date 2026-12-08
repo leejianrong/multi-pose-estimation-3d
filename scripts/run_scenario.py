@@ -48,6 +48,7 @@ def main() -> int:
     ap.add_argument("--fps", type=float, default=10)
     ap.add_argument("--timeout", type=float, default=240)
     ap.add_argument("--json", action="store_true")
+    ap.add_argument("--quality", help="render level from config/render.json (default: its default)")
     ap.add_argument("--det-interval", type=int, default=3, help="run the detector every N frames")
     ap.add_argument(
         "--gl",
@@ -107,7 +108,10 @@ def main() -> int:
         spawn(["npx", "vite", "--port", str(vite_port), "--strictPort"], "vite", ROOT / "app")
         for p in [*nodes.values(), fusion_port, vite_port]:
             wait_port(p, 120)
-        url = f"http://127.0.0.1:{vite_port}/?scenario=v1&duration={args.duration}&fps={args.fps}"
+        url = (
+            f"http://127.0.0.1:{vite_port}/?scenario=v1&duration={args.duration}&fps={args.fps}"
+            + (f"&quality={args.quality}" if args.quality else "")
+        )
         out = subprocess.run(
             ["node", "scripts/scenario.mjs", url, str(run_dir / "room.png"), str(args.timeout)],
             cwd=ROOT / "app",

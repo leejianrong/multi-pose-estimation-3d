@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { loadEnvironment } from "./lighting";
+import type { NamedLevel } from "./render";
 import type { GtSkeleton, RoomConfig } from "./types";
 
 THREE.Object3D.DEFAULT_UP.set(0, 0, 1); // room frame: Z up, +Y front
@@ -35,7 +36,7 @@ export class Sim {
   private swapSides = false;
   private yawOffset = 0;
 
-  constructor(private cfg: RoomConfig) {
+  constructor(private cfg: RoomConfig, readonly level: NamedLevel) {
     const [W, D, H] = cfg.size;
     this.scene.background = new THREE.Color(0xd9dde3);
     const floor = new THREE.Mesh(
@@ -64,13 +65,13 @@ export class Sim {
     const light = cfg.lighting;
     floor.receiveShadow = true;
     this.scene.environmentIntensity = light.environment_intensity;
-    this.scene.userData.lighting = { exposure: light.exposure };
+    this.scene.userData.lighting = { exposure: light.exposure, level };
     // Image-based light does the ambient work; a soft-shadowed key light gives direction.
-    this.scene.add(new THREE.HemisphereLight(0xffffff, 0x667788, light.fill_light_intensity));
-    const sun = new THREE.DirectionalLight(0xfff4e6, light.key_light_intensity);
+    this.scene.add(new THREE.HemisphereLight(0xffffff, 0x667788, level.fill_light_intensity));
+    const sun = new THREE.DirectionalLight(0xfff4e6, level.key_light_intensity);
     sun.position.set(2, -3, 6);
-    sun.castShadow = true;
-    sun.shadow.mapSize.set(2048, 2048);
+    sun.castShadow = level.shadows;
+    sun.shadow.mapSize.set(level.shadow_map_size || 1, level.shadow_map_size || 1);
     sun.shadow.camera.left = -W / 2;
     sun.shadow.camera.right = W / 2;
     sun.shadow.camera.top = D / 2;
@@ -93,6 +94,7 @@ export class Sim {
 
   /** Fetch the HDR environment (an asset URL) and light the scene with it. */
   async loadLighting(url: string): Promise<void> {
+    if (!this.level.environment) return; // draft: plain lights, nothing to fetch
     this.scene.userData.lighting.equirect = await loadEnvironment(url);
   }
 
