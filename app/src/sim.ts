@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { loadEnvironment } from "./lighting";
 import type { NamedLevel } from "./render";
-import type { GtSkeleton, RoomConfig } from "./types";
+import type { GtSkeleton, RoomConfig, SurfaceTextures } from "./types";
 
 THREE.Object3D.DEFAULT_UP.set(0, 0, 1); // room frame: Z up, +Y front
 
@@ -34,6 +34,9 @@ export class Sim {
   private duration = 1;
   private nodes: Record<string, THREE.Object3D> = {};
   private swapSides = false;
+  private floorMat: THREE.MeshStandardMaterial;
+  private wallMat: THREE.MeshStandardMaterial;
+  private wallSize: [number, number, number];
   private yawOffset = 0;
 
   constructor(private cfg: RoomConfig, readonly level: NamedLevel) {
@@ -43,12 +46,18 @@ export class Sim {
       new THREE.PlaneGeometry(W, D),
       new THREE.MeshStandardMaterial({ color: 0x9aa3ad, roughness: 0.9 }),
     );
+    this.floorMat = floor.material as THREE.MeshStandardMaterial;
     this.scene.add(floor);
     const grid = new THREE.GridHelper(Math.max(W, D), Math.max(W, D), 0x667, 0x889);
     grid.rotation.x = Math.PI / 2;
     grid.position.z = 0.002;
+    grid.layers.set(1); // dashboard only: a painted grid would be in every camera image
     this.scene.add(grid);
     const wallMat = new THREE.MeshStandardMaterial({ color: 0xe8e4dc, roughness: 1, side: THREE.DoubleSide });
+    this.wallMat = wallMat;
+    this.wallSize = [W, D, H];
+    const bb = cfg.surfaces.baseboard;
+    const boardMat = new THREE.MeshStandardMaterial({ color: bb.color, roughness: 0.5 });
     for (const [pos, rotZ, w] of [
       [[0, D / 2, H / 2], 0, W],
       [[0, -D / 2, H / 2], 0, W],
@@ -60,7 +69,15 @@ export class Sim {
       wall.rotation.y = rotZ;
       wall.position.set(pos[0], pos[1], pos[2]);
       wall.layers.set(2); // seen by the sensor cameras only, so the dashboard can look inside
+      wall.receiveShadow = true;
       this.scene.add(wall);
+      const board = new THREE.Mesh(new THREE.BoxGeometry(w, bb.thickness_m, bb.height_m), boardMat);
+      board.rotation.z = rotZ;
+      const inward = new THREE.Vector2(-pos[0], -pos[1]).normalize().multiplyScalar(bb.thickness_m / 2);
+      board.position.set(pos[0] + inward.x, pos[1] + inward.y, bb.height_m / 2);
+      board.layers.set(2);
+      board.receiveShadow = true;
+      this.scene.add(board);
     }
     const light = cfg.lighting;
     floor.receiveShadow = true;
@@ -92,10 +109,39 @@ export class Sim {
     this.scene.add(this.avatar);
   }
 
-  /** Fetch the HDR environment (an asset URL) and light the scene with it. */
-  async loadLighting(url: string): Promise<void> {
-    if (!this.level.environment) return; // draft: plain lights, nothing to fetch
-    this.scene.userData.lighting.equirect = await loadEnvironment(url);
+  /**
+   * Fetch what the room is made of: the HDR environment that lights it (not on the draft level)
+   * and the floor and wall textures. `url` turns a repo-relative asset path into a fetchable URL.
+   */
+  async loadRoom(url: (path: string) => string): Promise<void> {
+    const loader = new THREE.TextureLoader();
+    const tex = async (path: string, srgb: boolean, w: number, h: number, tile: number) => {
+      const t = await loader.loadAsync(url(path));
+      t.wrapS = t.wrapT = THREE.RepeatWrapping;
+      t.repeat.set(w / tile, h / tile);
+      t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+      t.anisotropy = 4;
+      return t;
+    };
+    const [W, D, H] = this.wallSize;
+    const apply = async (mat: THREE.MeshStandardMaterial, s: SurfaceTextures, w: number, h: number) => {
+      const [map, normalMap, roughnessMap] = await Promise.all([
+        tex(s.map, true, w, h, s.tile_m),
+        tex(s.normal, false, w, h, s.tile_m),
+        tex(s.roughness, false, w, h, s.tile_m),
+      ]);
+      Object.assign(mat, { map, normalMap, roughnessMap, color: new THREE.Color(0xffffff), roughness: 1 });
+      mat.needsUpdate = true;
+    };
+    const lighting = this.level.environment
+      ? loadEnvironment(url(this.cfg.lighting.hdri)).then((e) => (this.scene.userData.lighting.equirect = e))
+      : Promise.resolve();
+    // Walls share one material, so one repeat is shared: tiled by the longer wall; the seams are rarely visible.
+    await Promise.all([
+      lighting,
+      apply(this.floorMat, this.cfg.surfaces.floor, W, D),
+      apply(this.wallMat, this.cfg.surfaces.wall, Math.max(W, D), H),
+    ]);
   }
 
   /** Load the character, and play `clip` from the animation library (same rig, bound by bone name). */

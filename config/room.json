@@ -71,5 +71,24 @@
     "hdri": "assets/hdri/photo_studio_01_1k.hdr",
     "environment_intensity": 0.9,
     "exposure": 1.0
+  },
+  "surfaces": {
+    "floor": {
+      "map": "assets/textures/wood_floor_deck_diff_1k.jpg",
+      "normal": "assets/textures/wood_floor_deck_nor_1k.jpg",
+      "roughness": "assets/textures/wood_floor_deck_rough_1k.jpg",
+      "tile_m": 2.0
+    },
+    "wall": {
+      "map": "assets/textures/beige_wall_001_diff_1k.jpg",
+      "normal": "assets/textures/beige_wall_001_nor_1k.jpg",
+      "roughness": "assets/textures/beige_wall_001_rough_1k.jpg",
+      "tile_m": 2.0
+    },
+    "baseboard": {
+      "height_m": 0.1,
+      "thickness_m": 0.02,
+      "color": "#f2efe9"
+    }
   }
 }

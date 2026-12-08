@@ -9,6 +9,13 @@ export interface Calibration {
   t: number[];
 }
 
+export interface SurfaceTextures {
+  map: string;
+  normal: string;
+  roughness: string;
+  tile_m: number;
+}
+
 export interface RoomConfig {
   size: [number, number, number];
   camera_width: number;
@@ -16,6 +23,11 @@ export interface RoomConfig {
   cameras: { id: string }[];
   avatar: { path: string; animation_path: string; clip: string; path_radius: number; speed_mps: number; shoulder_to_ankle_m: number };
   services: { nodes: Record<string, number>; fusion: number };
+  surfaces: {
+    floor: SurfaceTextures;
+    wall: SurfaceTextures;
+    baseboard: { height_m: number; thickness_m: number; color: string };
+  };
   lighting: { hdri: string; environment_intensity: number; exposure: number };
 }
 

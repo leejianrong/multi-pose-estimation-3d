@@ -103,7 +103,7 @@ export default class Feeder extends HTMLElement {
     for (const o of sculptures) sim.scene.add(o.mesh);
     const url = (p: string) => `${this.#repoBase}/${p}`;
     this.#caption.textContent = "simulation: loading avatar";
-    await sim.loadLighting(url(cfg.lighting.hdri));
+    await sim.loadRoom(url);
     await sim.load(url(cfg.avatar.path), url(cfg.avatar.animation_path), cfg.avatar.clip);
 
     const streamer = new Streamer(calibs, cfg.services.nodes, this.#host);
