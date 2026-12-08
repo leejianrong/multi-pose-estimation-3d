@@ -24,7 +24,7 @@ from websockets.asyncio.client import connect
 
 from posesim.messages import Pose2D, Skeleton3D
 from posesim.player import play
-from posesim.scenario_checks import evaluate, node_capacity_fps
+from posesim.scenario_checks import baseline_for, evaluate, node_capacity_fps, regression_checks
 from posesim.scoring import score
 from run_scenario import TARGETS, free_port, wait_port
 
@@ -186,6 +186,10 @@ def main() -> int:
     report["node_capacity_fps"] = node_capacity_fps(report)
     report["targets"] = TARGETS
     report["checks"] = evaluate(report, TARGETS, list(result["stage_ms"]["nodes"]))
+    gate = json.loads((ROOT / "config" / "regression_baseline.json").read_text())
+    report["checks"] |= regression_checks(
+        report, baseline_for(gate, report["quality"], report["condition"])
+    )
     report["passed"] = all(report["checks"].values())
     (run_dir / "recorded_report.json").write_text(json.dumps(report, indent=2))
     print(json.dumps(report) if args.json else json.dumps(report, indent=2))

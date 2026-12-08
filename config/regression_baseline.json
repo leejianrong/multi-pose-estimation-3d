@@ -1,0 +1,19 @@
+{
+  "note": "Median MPJPE and person-frame ratio of the scripted scenario at each render level, baseline lighting, software GL (2026-12-09, after PBR surfaces and contact shadows). run_scenario.py and run_recorded.py fail if error rises more than mpjpe_rise_mm_max or the person ratio drops by more than person_ratio_drop_max. The ratio is loose because live runs lose frames to timing, not detection: draft live runs measured 91% to 98% (it captures fastest, so frames bunch up); normal and realistic have been 100%. Update deliberately, in the same PR as the change that moves it.",
+  "mpjpe_rise_mm_max": 10.0,
+  "person_ratio_drop_max": 0.06,
+  "levels": {
+    "draft": {
+      "mpjpe_median_mm": 28.5,
+      "person_frame_ratio": 0.95
+    },
+    "normal": {
+      "mpjpe_median_mm": 28.5,
+      "person_frame_ratio": 1.0
+    },
+    "realistic": {
+      "mpjpe_median_mm": 28.6,
+      "person_frame_ratio": 1.0
+    }
+  }
+}
