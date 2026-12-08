@@ -8,6 +8,15 @@ An interactive art installation is planned: a room with several sculptural, resi
 
 The sound must also hold together. Several people triggering several objects at once should read as music, not noise.
 
+## Guiding principle: a proving ground for the real installation
+
+The simulation exists to de-risk the real thing: a real room, real lighting, real cameras and lenses, real compute (one CPU per camera), real speakers and real people. Every design choice should be judged by whether the result transfers. That means:
+
+- The pipeline sees only what real hardware would give it: camera images and nothing else. Ground truth stays in the sim and is used only for scoring.
+- Where the sim is kinder than reality (clean light, perfect lenses, scripted people), say so and add a degradation scenario rather than tuning to the easy case. Realistic lighting applies to the camera images, not just the dashboard view.
+- Layouts (room size, camera, object and speaker placement) are designed in setup and saved, so a design can be reproduced or compared with the real space.
+- A number measured in the sim carries its caveats: software rendering, no GPU, one shared CPU. Record them next to the number.
+
 ## Solution
 
 A simulated room in the browser with 3–5 animated humans and 2–3 wavy, resin-looking objects. Three virtual cameras render the room; the frames go through the same pipeline as real cameras would: per-camera 2D pose on CPU, fusion into 3D skeletons, then proximity and gesture detection. Each object has a "personality" and plays its part in a shared musical key, tempo and chord progression, mixing synthesised voices with the user's recorded piano phrases and instrument samples. A dashboard shows the room, the estimated skeletons against ground truth, zones, gestures, timings and accuracy. Later the virtual cameras gain real-lens distortion and noise, and can be swapped for real cameras.

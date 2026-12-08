@@ -1,6 +1,6 @@
 # posesim
 
-Simulated interactive sound sculpture: 3 virtual cameras → CPU 2D pose per camera → fusion to 3D → proximity/gestures → cohesive stereo music. Public, Apache-2.0. Overview and status in `README.md`; plan in `PLAN.md`, `SLICES.md`, `docs/adr/`, `QUESTIONS.md`. Trust the code over the docs, and fix the docs when they disagree.
+Simulated interactive sound sculpture: 3 virtual cameras → CPU 2D pose per camera → fusion to 3D → proximity/gestures → cohesive stereo music. Public, Apache-2.0. Overview and status in `README.md`; plan in `PLAN.md`, `SLICES.md`, `docs/adr/`, `QUESTIONS.md`. This sim is a proving ground for a real installation (real light, cameras, compute, speakers, people): see `PLAN.md` guiding principle, and keep the pipeline fed by camera images only. Trust the code over the docs, and fix the docs when they disagree.
 
 ## Commands
 - `make help` lists targets. `make setup`, `make dev`, `make check` (lint + fast tests + asset licence check; the pre-push hook runs it), `make hooks` once per clone.
