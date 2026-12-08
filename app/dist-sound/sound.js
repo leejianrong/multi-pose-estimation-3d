@@ -4343,7 +4343,7 @@ function Or(e) {
 		clearcoat: 1,
 		clearcoatRoughness: .08
 	}), d = new Vn(i, u);
-	d.position.set(e.position[0], e.position[1], 0), d.rotation.z = Se.degToRad(e.yaw_deg), d.updateMatrixWorld(!0);
+	d.castShadow = !0, d.receiveShadow = !0, d.position.set(e.position[0], e.position[1], 0), d.rotation.z = Se.degToRad(e.yaw_deg), d.updateMatrixWorld(!0);
 	let f = i.getAttribute("position"), p = new L(), m = [], h = 0;
 	for (let e = 0; e < f.count; e++) p.fromBufferAttribute(f, e).applyMatrix4(d.matrixWorld), m.push([p.x, p.y]), h = h * 31 + Math.round(p.x * 1e3) * 7 + Math.round(p.y * 1e3) * 13 + Math.round(p.z * 1e3) | 0;
 	return {
