@@ -5,11 +5,12 @@
  * Sound is a separate module (`<posesim-sound>`): Tone.js would push this one over indah's 1 MB limit. It must stay in a visible tab: browsers slow background tabs down.
  *
  * Props: config (room.json), calibs (calibration/*.json), objects (sculpture specs), host,
- * repoBase (URL prefix that serves `assets/`), fps.
+ * repoBase (URL prefix that serves `assets/`), fps, render (config/render.json), quality (a level name).
  */
 import { Streamer } from "./streamer";
 import { buildSculpture, type ObjectSpec } from "./objects";
 import { mpjpe } from "./metrics";
+import { resolveLevel, type RenderConfig } from "./render";
 import { Sim } from "./sim";
 import { ProximityMixer, pulseIntensity } from "./sound-mix";
 import { distanceToPolygon, pelvisXY } from "./proximity";
@@ -39,6 +40,8 @@ export default class Feeder extends HTMLElement {
   #host = "127.0.0.1";
   #repoBase = "/repo";
   #fps = 10;
+  #render?: RenderConfig;
+  #quality: string | null = null;
   #started = false;
   #timer = 0;
   #pulseRaf = 0;
@@ -68,6 +71,13 @@ export default class Feeder extends HTMLElement {
   set repoBase(v: string) {
     this.#repoBase = v;
   }
+  set render(v: RenderConfig) {
+    this.#render = v;
+    this.#maybeStart();
+  }
+  set quality(v: string | null) {
+    this.#quality = v;
+  }
   set fps(v: number) {
     this.#fps = v;
   }
@@ -82,13 +92,13 @@ export default class Feeder extends HTMLElement {
   }
 
   #maybeStart(): void {
-    if (this.#started || !this.isConnected || !this.#cfg || !this.#calibs.length || !this.#specs.length) return;
+    if (this.#started || !this.isConnected || !this.#cfg || !this.#render || !this.#calibs.length || !this.#specs.length) return;
     this.#started = true;
     void this.#run(this.#cfg, this.#calibs, this.#specs).catch((e) => (this.#caption.textContent = `simulation failed: ${e}`));
   }
 
   async #run(cfg: RoomConfig, calibs: Calibration[], specs: ObjectSpec[]): Promise<void> {
-    const sim = new Sim(cfg);
+    const sim = new Sim(cfg, resolveLevel(this.#render!, this.#quality));
     const sculptures = specs.map(buildSculpture);
     for (const o of sculptures) sim.scene.add(o.mesh);
     const url = (p: string) => `${this.#repoBase}/${p}`;

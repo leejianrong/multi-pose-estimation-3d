@@ -2,6 +2,7 @@ import type * as THREE from "three";
 import { Dashboard } from "./dashboard";
 import { buildSculpture, type ObjectSpec } from "./objects";
 import { ZoneTracker, distanceToPolygon, pelvisXY } from "./proximity";
+import { resolveLevel, type RenderConfig } from "./render";
 import { Sim } from "./sim";
 import { PENTATONIC_HZ, ProximityMixer, ToneVoice, pulseIntensity, startOnGesture } from "./sound";
 import { waitingBanner } from "./status";
@@ -49,7 +50,8 @@ async function main(): Promise<void> {
   const root = document.getElementById("app")!;
   const cfg = await json<RoomConfig>("/repo/config/room.json");
   const calibs = await Promise.all(cfg.cameras.map((c) => json<Calibration>(`/repo/calibration/${c.id}.json`)));
-  const sim = new Sim(cfg);
+  const level = resolveLevel(await json<RenderConfig>("/repo/config/render.json"), q.get("quality"));
+  const sim = new Sim(cfg, level);
   const { objects: specs } = await json<{ objects: ObjectSpec[] }>("/repo/config/objects.json");
   const sculptures = specs.map(buildSculpture);
   for (const o of sculptures) sim.scene.add(o.mesh);
@@ -130,7 +132,7 @@ async function main(): Promise<void> {
     if (scenario && frameId >= maxFrames) {
       clearInterval(timer);
       await new Promise((r) => setTimeout(r, 3000)); // let the pipeline drain
-      (window as unknown as { __report: unknown }).__report = dash.report();
+      (window as unknown as { __report: unknown }).__report = { ...dash.report(), quality: level.name };
       document.title = "DONE";
     }
   };

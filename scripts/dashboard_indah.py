@@ -19,6 +19,7 @@ from __future__ import annotations
 import asyncio
 import base64
 import json
+import os
 import struct
 import time
 import zlib
@@ -62,6 +63,10 @@ HAVE_MODULES = all(p.exists() for p in MODULES.values())  # built by `npm run bu
 if HAVE_MODULES:
     for name, path in MODULES.items():
         indah.register_component(f"posesim-{name}", module=path)
+RENDER = json.loads((ROOT / "config" / "render.json").read_text())
+QUALITY = os.environ.get(
+    "POSESIM_QUALITY"
+)  # draft | normal | realistic; default in config/render.json
 CALIBS = [
     json.loads((ROOT / "calibration" / f"{cam}.json").read_text())
     for cam in ROOM["services"]["nodes"]
@@ -244,6 +249,8 @@ def build() -> indah.Session:
                 indah.custom(
                     "posesim-room",
                     config=ROOM,
+                    render=RENDER,
+                    quality=QUALITY,
                     objects=OBJECTS,
                     people=mon.people3d,
                     t=mon.sim_t,
@@ -261,6 +268,8 @@ def build() -> indah.Session:
                 indah.custom(
                     "posesim-feeder",
                     config=ROOM,
+                    render=RENDER,
+                    quality=QUALITY,
                     calibs=CALIBS,
                     objects=OBJECTS,
                     repoBase="/repo",

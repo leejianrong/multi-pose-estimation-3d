@@ -11,6 +11,7 @@ import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { prepareRender } from "./lighting";
 import { buildSculpture, type ObjectSpec } from "./objects";
+import { resolveLevel, type RenderConfig } from "./render";
 import { Sim } from "./sim";
 import type { RoomConfig } from "./types";
 
@@ -31,6 +32,8 @@ export default class RoomView extends HTMLElement {
   #sim?: Sim;
   #config?: RoomConfig;
   #repoBase = "/repo";
+  #render?: RenderConfig;
+  #quality: string | null = null;
   #objects: ObjectSpec[] = [];
   #people: Joints[] = [];
   #t = 0;
@@ -84,10 +87,23 @@ export default class RoomView extends HTMLElement {
     this.#repoBase = v;
   }
 
+  set render(v: RenderConfig) {
+    this.#render = v;
+    if (this.#configPending) this.config = this.#configPending;
+  }
+  set quality(v: string | null) {
+    this.#quality = v;
+  }
+  #configPending?: RoomConfig;
+
   set config(cfg: RoomConfig) {
+    if (!this.#render) {
+      this.#configPending = cfg; // wait for the render levels
+      return;
+    }
     if (!cfg || cfg === this.#config) return;
     this.#config = cfg;
-    const sim = new Sim(cfg);
+    const sim = new Sim(cfg, resolveLevel(this.#render, this.#quality));
     sim.scene.add(this.#sculptures, this.#skeletons);
     this.#sim = sim;
     this.#dirty = true;
