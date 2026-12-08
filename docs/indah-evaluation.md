@@ -20,7 +20,7 @@ It is a clear step up in looks from the hand-built dashboard, and it gets that f
 ## What it cannot replace
 
 - **The room view.** The 3D scene with orbit controls, the avatar, ground-truth and estimated skeletons and the pulsing sculptures is three.js in the sim page. indah has no 3D view. A custom component can ship an ES module that defines an element, so three.js could in principle be bundled into one, but I did not try it.
-- **Ground truth and MPJPE.** Ground truth exists only inside the sim page, so the indah dashboard cannot show accuracy.
+- **Ground truth and MPJPE** (solved, MP3D-20). Ground truth exists only inside the sim page, so the page now sends each frame's error to fusion (`/accuracy`), which relays it to dashboards. The indah dashboard shows the median of the last 100. In a 40 s run the sim page and the indah card both read 28 mm.
 - **Camera images** (solved, MP3D-19). Frames go from the sim page to the nodes, so the page cannot get them directly. Each node now serves its newest processed frame's JPEG on `/preview` (2 per second, the bytes as received, no re-encoding), and the tiles show it with that frame's keypoints.
 
 The result is two pages: the sim page (room view, audio) and the indah page (pipeline health).
@@ -31,10 +31,8 @@ Use indah for the pipeline dashboard (FPS, timings, keypoints, map), and keep th
 
 If one page matters more than the look, the cheaper alternative is to copy indah's colours and type into the existing dashboard.
 
-If we go ahead, the remaining follow-up is sending MPJPE from the sim page so an indah page can show it (MP3D-20).
+The two earlier gaps (camera images, MPJPE) are closed. What is left is the 3D room view (MP3D-21).
 
 ## Not verified
 
-- The FPS cards read 0.3 in the screenshot. That is a headless-run artefact: the sim page ran in software-rendered Chromium alongside the nodes. It says nothing about real speed.
-- At the moment of the screenshot, "People in 3D" read 0 although the chart was receiving fused frames. I did not investigate whether fusion had no person in that frame or the card misses an update.
-- The heading is shown as plain text in the screenshot. I turned markdown on afterwards and did not re-run it.
+- The FPS cards in an earlier screenshot read 0.3. In a plain `make demo` page, headless software GL redraws the room view every animation frame and starves the frame capture, so I verified with the sim page in scenario mode (it redraws once a second). Real speed needs a GPU run (MP3D-17).

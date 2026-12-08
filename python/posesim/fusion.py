@@ -18,7 +18,7 @@ from websockets.asyncio.client import connect
 from websockets.asyncio.server import ServerConnection, serve
 
 from .calibration import Calibration, load
-from .messages import Person3D, Pose2D, Skeleton3D
+from .messages import Accuracy, Person3D, Pose2D, Skeleton3D
 from .triangulate import triangulate_skeleton
 
 log = logging.getLogger("fusion")
@@ -64,6 +64,7 @@ class Fusion:
         self.pending: dict[int, tuple[float, dict[str, Pose2D]]] = {}
         self.last_emitted = -1
         self.subscribers: set[ServerConnection] = set()
+        self.accuracy_viewers: set[ServerConnection] = set()
         self.last_seen: dict[str, float] = {}
 
     def add(self, pose: Pose2D) -> None:
@@ -98,6 +99,19 @@ class Fusion:
             except Exception:
                 self.subscribers.discard(ws)
 
+    async def relay_accuracy(self, raw: str | bytes) -> None:
+        """Forward a sim-page accuracy report to /accuracy viewers; a malformed one is dropped."""
+        try:
+            data = Accuracy.model_validate_json(raw).model_dump_json()
+        except ValueError:
+            log.warning("bad accuracy message dropped")
+            return
+        for ws in list(self.accuracy_viewers):
+            try:
+                await ws.send(data)
+            except Exception:
+                self.accuracy_viewers.discard(ws)
+
     async def pump(self) -> None:
         while True:
             for skel in self.ready(time.monotonic()):
@@ -118,6 +132,15 @@ class Fusion:
 
 async def run(fusion: Fusion, node_urls: list[str], host: str, port: int) -> None:
     async def handler(ws: ServerConnection) -> None:
+        path = ws.request.path if ws.request else ""
+        if path.endswith("/accuracy"):  # the sim page sends here and dashboards listen here
+            fusion.accuracy_viewers.add(ws)
+            try:
+                async for raw in ws:
+                    await fusion.relay_accuracy(raw)
+            finally:
+                fusion.accuracy_viewers.discard(ws)
+            return
         fusion.subscribers.add(ws)
         try:
             await ws.wait_closed()
