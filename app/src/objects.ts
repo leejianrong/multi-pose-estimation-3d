@@ -91,6 +91,8 @@ export function buildSculpture(spec: ObjectSpec): SculptureObject {
     clearcoatRoughness: 0.08, // glossy resin over fibreglass
   });
   const mesh = new THREE.Mesh(geo, mat);
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
   mesh.position.set(spec.position[0], spec.position[1], 0);
   mesh.rotation.z = THREE.MathUtils.degToRad(spec.yaw_deg);
   mesh.updateMatrixWorld(true);

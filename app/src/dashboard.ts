@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
+import { prepareRender } from "./lighting";
 import { median, mpjpe, percentile, ratePerSec, StageStats, type StageSummary } from "./metrics";
 import type { ZoneEvent } from "./proximity";
 import type { GtSkeleton, Pose2D, Skeleton3D } from "./types";
@@ -208,6 +209,7 @@ export class Dashboard {
   private bannerEl = document.createElement("pre");
 
   draw(): void {
+    prepareRender(this.renderer, this.scene);
     this.renderer.render(this.scene, this.view);
     const r = this.report(false);
     const f = (x: number | null, d = 0) => (x === null ? "-" : x.toFixed(d));

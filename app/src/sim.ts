@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
+import { loadEnvironment } from "./lighting";
 import type { GtSkeleton, RoomConfig } from "./types";
 
 THREE.Object3D.DEFAULT_UP.set(0, 0, 1); // room frame: Z up, +Y front
@@ -60,9 +61,25 @@ export class Sim {
       wall.layers.set(2); // seen by the sensor cameras only, so the dashboard can look inside
       this.scene.add(wall);
     }
-    this.scene.add(new THREE.HemisphereLight(0xffffff, 0x667788, 1.4));
-    const sun = new THREE.DirectionalLight(0xffffff, 1.6);
+    const light = cfg.lighting;
+    floor.receiveShadow = true;
+    this.scene.environmentIntensity = light.environment_intensity;
+    this.scene.userData.lighting = { exposure: light.exposure };
+    // Image-based light does the ambient work; a soft-shadowed key light gives direction.
+    this.scene.add(new THREE.HemisphereLight(0xffffff, 0x667788, light.fill_light_intensity));
+    const sun = new THREE.DirectionalLight(0xfff4e6, light.key_light_intensity);
     sun.position.set(2, -3, 6);
+    sun.castShadow = true;
+    sun.shadow.mapSize.set(2048, 2048);
+    sun.shadow.camera.left = -W / 2;
+    sun.shadow.camera.right = W / 2;
+    sun.shadow.camera.top = D / 2;
+    sun.shadow.camera.bottom = -D / 2;
+    sun.shadow.camera.near = 0.5;
+    sun.shadow.camera.far = 14;
+    sun.shadow.radius = 4;
+    sun.shadow.bias = -0.0005;
+    sun.shadow.normalBias = 0.02;
     this.scene.add(sun);
     const box = new THREE.LineSegments(
       new THREE.EdgesGeometry(new THREE.BoxGeometry(W, D, H)),
@@ -74,6 +91,11 @@ export class Sim {
     this.scene.add(this.avatar);
   }
 
+  /** Fetch the HDR environment (an asset URL) and light the scene with it. */
+  async loadLighting(url: string): Promise<void> {
+    this.scene.userData.lighting.equirect = await loadEnvironment(url);
+  }
+
   /** Load the character, and play `clip` from the animation library (same rig, bound by bone name). */
   async load(url: string, animationUrl: string, clip: string): Promise<void> {
     const loader = new GLTFLoader();
@@ -81,6 +103,12 @@ export class Sim {
     const model = gltf.scene;
     model.rotation.x = Math.PI / 2; // glTF is Y-up, the room is Z-up
     this.avatar.add(model);
+    model.traverse((o) => {
+      if ((o as THREE.Mesh).isMesh) {
+        o.castShadow = true;
+        o.receiveShadow = true;
+      }
+    });
     model.traverse((o) => (this.nodes[o.name] = o));
     this.mixer = new THREE.AnimationMixer(model);
     const walk = THREE.AnimationClip.findByName(anims.animations, clip);

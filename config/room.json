@@ -66,5 +66,12 @@
       "cam2": 9003
     },
     "fusion": 9100
+  },
+  "lighting": {
+    "hdri": "assets/hdri/photo_studio_01_1k.hdr",
+    "environment_intensity": 0.9,
+    "exposure": 1.0,
+    "key_light_intensity": 2.2,
+    "fill_light_intensity": 0.25
   }
 }

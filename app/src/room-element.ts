@@ -9,6 +9,7 @@
  */
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
+import { prepareRender } from "./lighting";
 import { buildSculpture, type ObjectSpec } from "./objects";
 import { Sim } from "./sim";
 import type { RoomConfig } from "./types";
@@ -65,6 +66,7 @@ export default class RoomView extends HTMLElement {
       this.#controls!.update();
       if (this.#sim && this.#dirty) {
         this.#dirty = false;
+        prepareRender(this.#renderer!, this.#sim.scene);
         this.#renderer!.render(this.#sim.scene, this.#camera);
       }
       this.#raf = requestAnimationFrame(loop);
@@ -91,6 +93,7 @@ export default class RoomView extends HTMLElement {
     this.#dirty = true;
     this.#status.textContent = "loading avatar...";
     const url = (p: string) => `${this.#repoBase}/${p}`;
+    void sim.loadLighting(url(cfg.lighting.hdri)).then(() => (this.#dirty = true));
     sim
       .load(url(cfg.avatar.path), url(cfg.avatar.animation_path), cfg.avatar.clip)
       .then(() => {
