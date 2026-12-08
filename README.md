@@ -33,7 +33,7 @@ Needs Python 3.11+ with [uv](https://docs.astral.sh/uv/), and Node 24.
 ```bash
 make setup           # frozen Python + Node dependencies
 make dev             # sim app only (Vite)
-make demo            # full live demo: nodes + fusion + app, open the printed URL in Chrome
+make demo            # full live demo on one page (indah): nodes + fusion + sim + sound; open the printed URL in Chrome
 uv run python scripts/run_scenario.py --duration 20
 ```
 

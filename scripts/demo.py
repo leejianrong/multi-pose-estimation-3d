@@ -1,7 +1,9 @@
-"""Start the whole pipeline for a live demo: 3 camera nodes, fusion and the Vite app.
+"""Start the whole pipeline for a live demo: 3 camera nodes, fusion and the indah dashboard.
 
-Open the printed URL in normal Chrome (GPU + audio), click once to start sound, Ctrl-C to stop.
-Logs of the nodes and fusion go to runs/demo/.
+One page does everything: the dashboard, the room view, the simulation that feeds the cameras,
+and the sound. Open the printed URL in normal Chrome (GPU + audio) and keep the tab visible; click
+once to start sound. Ctrl-C stops everything. Logs go to runs/demo/. Needs network on first run
+(`uv run --with indah`, and the pose models).
 """
 
 from __future__ import annotations
@@ -17,7 +19,7 @@ import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-VITE_PORT = 5173
+DASH_PORT = 8000  # indah binds the first free port from here
 
 
 def wait_port(port: int, timeout: float) -> None:
@@ -34,6 +36,10 @@ def wait_port(port: int, timeout: float) -> None:
 def main() -> int:
     room = json.loads((ROOT / "config" / "room.json").read_text())
     nodes = room["services"]["nodes"]
+    if not all(
+        (ROOT / "app" / f"dist-{m}" / f"{m}.js").exists() for m in ("room", "feeder", "sound")
+    ):
+        subprocess.run(["npm", "run", "build:modules"], cwd=ROOT / "app", check=True)
     log_dir = ROOT / "runs" / "demo"
     log_dir.mkdir(parents=True, exist_ok=True)
     procs: list[subprocess.Popen] = []
@@ -62,12 +68,12 @@ def main() -> int:
             + [f"ws://127.0.0.1:{p}/poses" for p in nodes.values()],
             "fusion",
         )
-        spawn(["npx", "vite", "--port", str(VITE_PORT), "--strictPort"], "vite", ROOT / "app")
+        spawn(["uv", "run", "--with", "indah", "python", "scripts/dashboard_indah.py"], "indah")
         print("Starting (the first run downloads the pose models)...", flush=True)
-        wait_port(VITE_PORT, 60)
+        wait_port(DASH_PORT, 120)
         for p in [*nodes.values(), room["services"]["fusion"]]:
             wait_port(p, 180)
-        print(f"\nReady: open http://localhost:{VITE_PORT}/ in Chrome, click once for sound.")
+        print(f"\nReady: open http://localhost:{DASH_PORT}/ in Chrome, click once for sound.")
         print("Ctrl-C to stop.\n")
         while all(p.poll() is None for p in procs):
             time.sleep(1)

@@ -1,0 +1,67 @@
+/**
+ * <posesim-sound>: the proximity tones as a web component for indah's custom-component seam.
+ * Listens to fusion directly: one tone per sculpture, panned by its x, loud when a person is
+ * close. Props: config (room.json), objects (sculpture specs), host. Click once to unlock audio.
+ */
+import { buildSculpture, type ObjectSpec } from "./objects";
+import { distanceToPolygon, pelvisXY } from "./proximity";
+import { PENTATONIC_HZ, ProximityMixer, ToneVoice, startOnGesture } from "./sound";
+import type { RoomConfig, Skeleton3D } from "./types";
+
+export default class Sound extends HTMLElement {
+  #label = document.createElement("div");
+  #cfg?: RoomConfig;
+  #specs: ObjectSpec[] = [];
+  #host = "127.0.0.1";
+  #started = false;
+
+  constructor() {
+    super();
+    this.#label.style.cssText = "font:12px ui-monospace,monospace;color:var(--muted,#666);padding:4px 0";
+    this.#label.textContent = "sound: click the page once to enable";
+    this.attachShadow({ mode: "open" }).append(this.#label);
+  }
+
+  set config(v: RoomConfig) {
+    this.#cfg = v;
+    this.#maybeStart();
+  }
+  set objects(v: ObjectSpec[]) {
+    this.#specs = v ?? [];
+    this.#maybeStart();
+  }
+  set host(v: string) {
+    this.#host = v;
+  }
+  connectedCallback(): void {
+    this.#maybeStart();
+  }
+
+  #maybeStart(): void {
+    if (this.#started || !this.isConnected || !this.#cfg || !this.#specs.length) return;
+    this.#started = true;
+    const cfg = this.#cfg;
+    const sculptures = this.#specs.map(buildSculpture);
+    const mixer = new ProximityMixer(
+      sculptures.map((o, i) => ({ id: o.spec.id, x: o.spec.position[0], voice: new ToneVoice(PENTATONIC_HZ[i % PENTATONIC_HZ.length]) })),
+      cfg.size[0] / 2,
+    );
+    startOnGesture();
+    const open = () => {
+      const ws = new WebSocket(`ws://${this.#host}:${cfg.services.fusion}`);
+      ws.onmessage = (e) => {
+        const m = JSON.parse(e.data as string) as Skeleton3D;
+        const nearest: Record<string, number> = {};
+        for (const person of m.people) {
+          const pelvis = pelvisXY(person.joints);
+          if (!pelvis) continue;
+          for (const o of sculptures) nearest[o.spec.id] = Math.min(nearest[o.spec.id] ?? Infinity, distanceToPolygon(pelvis, o.footprint));
+        }
+        const gains = mixer.update(nearest);
+        this.#label.textContent = "sound: " + Object.entries(gains).map(([k, g]) => `${k} ${g.toFixed(2)}`).join("  ");
+      };
+      ws.onclose = () => setTimeout(open, 1000);
+    };
+    open();
+  }
+}
