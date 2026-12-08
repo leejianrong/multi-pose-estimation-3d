@@ -23,6 +23,9 @@ from .triangulate import triangulate_skeleton
 
 log = logging.getLogger("fusion")
 
+RESTART_QUIET_S = 2.0  # no poses for this long, then a low frame id: the sim restarted
+RESTART_JUMP = 50  # or the frame id fell this far below the last one emitted
+
 
 def fuse_frame(calibs: dict[str, Calibration], poses: dict[str, Pose2D]) -> Skeleton3D:
     """Pure function: poses for one frame_id -> Skeleton3D. No person if seen in <2 views."""
@@ -63,16 +66,27 @@ class Fusion:
         self.window_s = window_s
         self.pending: dict[int, tuple[float, dict[str, Pose2D]]] = {}
         self.last_emitted = -1
+        self._last_add = time.monotonic()
         self.subscribers: set[ServerConnection] = set()
         self.accuracy_viewers: set[ServerConnection] = set()
         self.last_seen: dict[str, float] = {}
 
-    def add(self, pose: Pose2D) -> None:
-        self.last_seen[pose.camera_id] = time.monotonic()
+    def add(self, pose: Pose2D, now: float | None = None) -> None:
+        now = time.monotonic() if now is None else now
+        if pose.frame_id <= self.last_emitted and self._restarted(pose.frame_id, now):
+            self.pending.clear()  # the sim started a new run: frame ids begin again
+            self.last_emitted = -1
+        self.last_seen[pose.camera_id] = now
+        self._last_add = now
         if pose.frame_id <= self.last_emitted:
             return  # late result for a frame already emitted
-        _, group = self.pending.setdefault(pose.frame_id, (time.monotonic(), {}))
+        _, group = self.pending.setdefault(pose.frame_id, (now, {}))
         group[pose.camera_id] = pose
+
+    def _restarted(self, frame_id: int, now: float) -> bool:
+        """An id at or below the last emitted one is a straggler, unless the stream went quiet or
+        the ids jumped far back, which means the sim restarted."""
+        return now - self._last_add > RESTART_QUIET_S or self.last_emitted - frame_id > RESTART_JUMP
 
     def ready(self, now: float) -> list[Skeleton3D]:
         out = []

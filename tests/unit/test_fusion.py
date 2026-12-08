@@ -80,3 +80,34 @@ def test_late_result_for_emitted_frame_is_ignored():
     f.ready(0.0)
     f.add(pose("cam0", 8))
     assert f.pending == {}
+
+
+def feed(fusion: Fusion, frames: range, t0: float) -> list[int]:
+    """Feed all cameras for each frame at 10 FPS from time t0, return the emitted frame ids."""
+    out: list[int] = []
+    for i, fid in enumerate(frames):
+        now = t0 + i * 0.1
+        for cam in CALIBS:
+            fusion.add(pose(cam, fid), now)
+        out += [s.frame_id for s in fusion.ready(now)]
+    return out
+
+
+def test_frames_restart_after_a_quiet_gap_are_not_dropped():
+    # the sim page was reloaded: frame ids start again at 0 while fusion kept running
+    fusion = Fusion(CALIBS)
+    assert feed(fusion, range(10), t0=100.0) == list(range(10))
+    assert feed(fusion, range(10), t0=110.0) == list(range(10))
+
+
+def test_late_frames_inside_a_run_are_still_dropped():
+    fusion = Fusion(CALIBS)
+    feed(fusion, range(10), t0=100.0)
+    fusion.add(pose("cam0", 5), 100.95)  # 0.05 s after frame 9: a straggler, not a restart
+    assert 5 not in fusion.pending
+
+
+def test_frame_ids_jumping_far_back_restart_even_without_a_gap():
+    fusion = Fusion(CALIBS)
+    feed(fusion, range(300, 310), t0=100.0)
+    assert feed(fusion, range(0, 5), t0=101.0) == list(range(5))
