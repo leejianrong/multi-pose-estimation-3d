@@ -7,13 +7,15 @@ Run next to `make demo` (or the node and fusion commands):
 It connects to the camera nodes' /poses and the fusion websocket, so it shows what the pipeline
 produces: per-camera FPS and latency, a timing chart, 2D keypoints per camera and a top-down
 room map.
-It cannot show ground truth or MPJPE (those exist only in the sim page) or the camera images.
+The camera tiles show the node's /preview image (about 2 per second) with that frame's keypoints.
+It cannot show ground truth or MPJPE: those exist only in the sim page.
 """
 
 # pyright: basic
 from __future__ import annotations
 
 import asyncio
+import base64
 import json
 import struct
 import time
@@ -72,6 +74,8 @@ class Monitor:
         self.tone = {c: indah.Signal("neutral") for c in self.cams}
         self.node_ms = {c: indah.Signal("-") for c in self.cams}
         self.keypoints = {c: indah.Signal([]) for c in self.cams}
+        self.image = {c: indah.Signal(TILE) for c in self.cams}
+        self._kp_by_frame = {c: {} for c in self.cams}
         self.people = indah.Signal("0")
         self.fuse_wait_ms = indah.Signal("-")
         self.floor = indah.Signal([])
@@ -103,6 +107,17 @@ class Monitor:
             if c > 0.3
         ]
         self.keypoints[cam].set(pts)
+        by_frame = self._kp_by_frame[cam]
+        by_frame[m["frame_id"]] = pts
+        by_frame.pop(m["frame_id"] - 60, None)
+
+    def on_preview(self, cam: str, data: bytes) -> None:
+        """A /preview packet: 4-byte header length, JSON header, JPEG; shown with its keypoints."""
+        n = int.from_bytes(data[:4], "big")
+        header = json.loads(data[4 : 4 + n])
+        uri = "data:image/jpeg;base64," + base64.b64encode(data[4 + n :]).decode()
+        pts = self._kp_by_frame[cam].get(header["frame_id"], [])
+        indah.batch(lambda: (self.image[cam].set(uri), self.keypoints[cam].set(pts)))
 
     def on_skeleton(self, m: dict) -> None:
         self.people.set(str(len(m["people"])))
@@ -120,12 +135,12 @@ class Monitor:
         self.chart.push(*row)
 
 
-async def listen(url: str, on_msg) -> None:
+async def listen(url: str, on_msg, binary: bool = False) -> None:
     while True:
         try:
-            async with websockets.connect(url) as ws:
+            async with websockets.connect(url, max_size=8 * 1024 * 1024) as ws:
                 async for raw in ws:
-                    on_msg(json.loads(raw))
+                    on_msg(raw if binary else json.loads(raw))
         except (OSError, websockets.ConnectionClosed):
             await asyncio.sleep(1)
 
@@ -140,6 +155,11 @@ def build() -> indah.Session:
         for cam, port in ROOM["services"]["nodes"].items():
             url = f"ws://{HOST}:{port}/poses"
             started.append(asyncio.create_task(listen(url, lambda m, c=cam: mon.on_pose(c, m))))
+        for cam, port in ROOM["services"]["nodes"].items():
+            url = f"ws://{HOST}:{port}/preview"
+            started.append(
+                asyncio.create_task(listen(url, lambda m, c=cam: mon.on_preview(c, m), binary=True))
+            )
         url = f"ws://{HOST}:{ROOM['services']['fusion']}"
         started.append(asyncio.create_task(listen(url, mon.on_skeleton)))
 
@@ -164,7 +184,9 @@ def build() -> indah.Session:
             indah.Card(
                 title=f"{c} keypoints",
                 children=[
-                    indah.ImageOverlay(TILE, points=lambda c=c: mon.keypoints[c].value),
+                    indah.ImageOverlay(
+                        lambda c=c: mon.image[c].value, points=lambda c=c: mon.keypoints[c].value
+                    ),
                     indah.Text(lambda c=c: f"node median {mon.node_ms[c].value}"),
                 ],
             )
