@@ -1,4 +1,4 @@
-"""Start the whole pipeline for a live demo: 3 camera nodes, fusion and the indah dashboard.
+"""Start the whole pipeline for a live demo: the indah app, which starts nodes and fusion.
 
 One page does everything: the dashboard, the room view, the simulation that feeds the cameras,
 and the sound. Open the printed URL in normal Chrome (GPU + audio) and keep the tab visible; click
@@ -9,7 +9,6 @@ once to start sound. Ctrl-C stops everything. Logs go to runs/demo/. Needs netwo
 from __future__ import annotations
 
 import contextlib
-import json
 import os
 import signal
 import socket
@@ -34,12 +33,7 @@ def wait_port(port: int, timeout: float) -> None:
 
 
 def main() -> int:
-    room = json.loads((ROOT / "config" / "room.json").read_text())
-    nodes = room["services"]["nodes"]
-    if not all(
-        (ROOT / "app" / f"dist-{m}" / f"{m}.js").exists() for m in ("room", "feeder", "sound")
-    ):
-        subprocess.run(["npm", "run", "build:modules"], cwd=ROOT / "app", check=True)
+    subprocess.run(["npm", "run", "build:modules"], cwd=ROOT / "app", check=True)
     log_dir = ROOT / "runs" / "demo"
     log_dir.mkdir(parents=True, exist_ok=True)
     procs: list[subprocess.Popen] = []
@@ -57,24 +51,14 @@ def main() -> int:
     signal.signal(signal.SIGTERM, stop)
     signal.signal(signal.SIGINT, stop)  # also set when launched from a non-interactive shell
     try:
-        for cam, port in nodes.items():
-            spawn(
-                ["uv", "run", "camera-node", "--camera", cam, "--port", str(port)]
-                + ["--calibration", f"calibration/{cam}.json"],
-                cam,
-            )
-        spawn(
-            ["uv", "run", "fusion", "--port", str(room["services"]["fusion"]), "--nodes"]
-            + [f"ws://127.0.0.1:{p}/poses" for p in nodes.values()],
-            "fusion",
-        )
+        # the app starts the camera nodes and fusion itself, and restarts them on a new design
         spawn(["uv", "run", "--with", "indah", "python", "scripts/dashboard_indah.py"], "indah")
         print("Starting (the first run downloads the pose models)...", flush=True)
-        wait_port(DASH_PORT, 120)
-        for p in [*nodes.values(), room["services"]["fusion"]]:
-            wait_port(p, 180)
-        print(f"\nReady: open http://localhost:{DASH_PORT}/ in Chrome, click once for sound.")
-        print("Ctrl-C to stop.\n")
+        wait_port(DASH_PORT, 420)  # the app opens its port once the nodes and fusion are ready
+        print(
+            f"\nReady: open http://localhost:{DASH_PORT}/ in Chrome, click for sound.", flush=True
+        )
+        print("Ctrl-C to stop.\n", flush=True)
         while all(p.poll() is None for p in procs):
             time.sleep(1)
         print(f"A service exited early; see the logs in {log_dir}", file=sys.stderr)

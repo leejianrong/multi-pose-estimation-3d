@@ -4,6 +4,7 @@ Simulated interactive sound sculpture: 3 virtual cameras → CPU 2D pose per cam
 
 ## Commands
 - `make help` lists targets. `make setup`, `make dev`, `make check` (lint + fast tests + asset licence check; the pre-push hook runs it), `make hooks` once per clone.
+- `make design` opens the setup screen (room editor, 3D preview, Go live); `make demo` goes straight to live. Designs: `designs/`, format in `docs/layout.md`.
 - `uv run python scripts/run_scenario.py [--dump-frames]` runs the whole pipeline headless and checks V1 targets; `scripts/analyze_run.py runs/<id>` re-scores a dumped run.
 - Tracked on Pandan board MP3D: `pandan board use 50` first (no default board; the pin lapses after 12 h idle). Refer to cards as `MP3D-N`.
 

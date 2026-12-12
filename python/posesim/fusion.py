@@ -27,6 +27,11 @@ RESTART_QUIET_S = 2.0  # no poses for this long, then a low frame id: the sim re
 RESTART_JUMP = 50  # or the frame id fell this far below the last one emitted
 
 
+def load_calibrations(directory: Path | str) -> dict[str, Calibration]:
+    """Every camera calibration in a directory, by camera id (any file name)."""
+    return {c.id: c for c in map(load, sorted(Path(directory).glob("*.json")))}
+
+
 def fuse_frame(calibs: dict[str, Calibration], poses: dict[str, Pose2D]) -> Skeleton3D:
     """Pure function: poses for one frame_id -> Skeleton3D. No person if seen in <2 views."""
     views = []
@@ -185,7 +190,7 @@ def main() -> None:
     ap.add_argument("--window-ms", type=float, default=150)
     args = ap.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(message)s")
-    calibs = {c.id: c for c in map(load, sorted(Path(args.calibration_dir).glob("cam*.json")))}
+    calibs = load_calibrations(args.calibration_dir)
     asyncio.run(run(Fusion(calibs, args.window_ms / 1000), args.nodes, args.host, args.port))
 
 

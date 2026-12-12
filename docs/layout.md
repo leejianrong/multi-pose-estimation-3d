@@ -51,3 +51,21 @@ Below the editor, `<posesim-preview>` (`app/src/preview-element.ts`) shows the d
 A rig problem is easy to see here: below, cam0 was dragged to the back-left corner and now looks at a bare wall, which the editor's coverage map also shows (13% covered).
 
 ![Edited](img/setup-preview-edited.png)
+
+## Setup to live (MP3D-38)
+
+One indah app (`scripts/dashboard_indah.py`) with two modes. `make design` starts it in setup mode; `make demo` starts it live with `designs/default.json`.
+
+**Go live** applies the design in the editor: `posesim.services.ServiceManager` regenerates the calibration into `runs/live/calibration/`, stops the camera nodes and fusion, and starts one node per camera (ports 9001 upward) plus fusion (9100) against that calibration, then the page reloads into live mode, which builds the dashboard, room view and simulation for that design. **Edit design** stops the services and goes back to setup. The demo process is never restarted. With the models cached, going live took about 4 seconds here.
+
+![Live from a design with four cameras](img/live-from-design.png)
+
+The picture is a design with a fourth camera added in the editor: four camera tiles, four nodes, MPJPE 27 mm.
+
+Things worth knowing:
+
+- Blind spots do not block going live; the setup page warns with the share of floor seen by fewer than 2 cameras (the default design has 62%).
+- Fusion now loads every `*.json` in its calibration directory, so camera ids need not start with `cam`.
+- Reload consistency is tested: fast tests check that fusion triangulates with the new rig and that a stale rig fails (`tests/unit/test_services.py`), and an integration test starts real nodes, reloads to a design with fewer cameras and checks the old node is gone (`make test-integration`).
+- indah resumes a tab's session on reload, so the server drops the session first and `<posesim-reload>` waits 1.2 s before reloading.
+- `run_scenario.py` and `run_recorded.py` still use `config/room.json` and `calibration/`; moving them onto designs is separate work.
