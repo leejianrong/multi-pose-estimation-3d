@@ -25,7 +25,7 @@ from websockets.asyncio.client import connect
 from posesim.messages import Pose2D, Skeleton3D
 from posesim.player import play
 from posesim.scenario_checks import baseline_for, evaluate, node_capacity_fps, regression_checks
-from posesim.scoring import score
+from posesim.scoring import score, score_by_label
 from run_scenario import TARGETS, free_port, wait_port
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -65,6 +65,7 @@ def render(args: argparse.Namespace, run_dir: Path) -> dict[str, Any]:
     if "error" in report:
         raise SystemExit(f"render failed: {report['error']}")
     (run_dir / "gt.json").write_text(json.dumps(report.pop("gt_by_frame")))
+    (run_dir / "labels.json").write_text(json.dumps(report.pop("labels_by_frame", {})))
     (run_dir / "render.json").write_text(json.dumps(report, indent=2))
     return report
 
@@ -171,6 +172,12 @@ def main() -> int:
         render_report = render(args, run_dir)
     gt = {int(k): v for k, v in json.loads((run_dir / "gt.json").read_text()).items()}
 
+    labels_file = run_dir / "labels.json"
+    labels = (
+        {int(k): v for k, v in json.loads(labels_file.read_text()).items()}
+        if labels_file.exists()
+        else {}
+    )
     result = asyncio.run(replay(args, run_dir / "frames", run_dir))
     scored = score(result["skeletons"], gt)
     report: dict[str, Any] = {
@@ -186,16 +193,21 @@ def main() -> int:
         "person_frame_ratio": scored["person_frame_ratio"],
         "mpjpe_median_mm": scored["mpjpe_median_mm"],
         "mpjpe_p95_mm": scored["mpjpe_p95_mm"],
+        "by_activity": score_by_label(result["skeletons"], gt, labels),
         "stage_ms": result["stage_ms"],
         "nodes_received": result["nodes_received"],
     }
     report["node_capacity_fps"] = node_capacity_fps(report)
     report["targets"] = TARGETS
     report["checks"] = evaluate(report, TARGETS, list(result["stage_ms"]["nodes"]))
-    gate = json.loads((ROOT / "config" / "regression_baseline.json").read_text())
-    report["checks"] |= regression_checks(
-        report, baseline_for(gate, report["quality"], report["condition"])
-    )
+    if args.performance or render_report.get("performance"):
+        # a performance goes wherever it was recorded, so the circle-walk targets do not apply
+        report["checks"].pop("person_frame_ratio", None)
+    else:
+        gate = json.loads((ROOT / "config" / "regression_baseline.json").read_text())
+        report["checks"] |= regression_checks(
+            report, baseline_for(gate, report["quality"], report["condition"])
+        )
     report["passed"] = all(report["checks"].values())
     (run_dir / "recorded_report.json").write_text(json.dumps(report, indent=2))
     print(json.dumps(report) if args.json else json.dumps(report, indent=2))

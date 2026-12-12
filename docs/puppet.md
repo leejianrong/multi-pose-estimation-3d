@@ -60,4 +60,26 @@ What you do to the figure can be saved and played back exactly.
 
 Why replays are exact: movement and animation advance by a fixed 1/fps per frame (not wall time), and the live driver and the replay run the same `PuppetSession`. Tests: `app/src/performance.test.ts` (a replay equals the live run it came from, frame for frame, including the limbs and the action) and `tests/integration/test_performance_replay.py` (two headless renders give identical ground truth on all 120 frames, and the figure walks and poses as recorded).
 
-The example performance (walk, wave, sidestep, hand and foot posed, punch) through the whole pipeline: median MPJPE 24 mm, p95 40 mm, over 120 frames. The person-frame ratio was 0.61, because it starts at y = -1.5, where the default rig sees little of the floor (38% is covered by 2 or more cameras); so for a performance the run reports the ratio but does not gate on it, and the circle-walk baseline is not applied.
+The example performance (walk, wave, a short sidestep, a hand and a foot posed, punch) is scored in the next section.
+
+## Ground truth for freeform poses (MP3D-43)
+
+The ground truth is read from the posed rig itself: the world position of each joint's bone after the animation, the action and the IK have all been applied, so it is right for any pose, scripted or not. Nothing else was needed to make it work; what this card adds is the proof, the labels and the scoring.
+
+- **It is the rig.** `tests/integration/test_performance_replay.py` replays the example headless and checks that every bone length stays within 2 cm on all 120 frames (IK never stretches the skeleton), and that a hand-set wrist ends within 3 cm of where it was told to go.
+- **Labels.** Every frame carries what the figure was doing (`app/src/labels.ts`): `activity` (`idle`, `walk`, or the action's name), the action, the limbs posed by hand with their goals, and the figure's position and heading. They come out of the render as `labels_by_frame` (and `labels.json` in a recorded run). MP3D-46 builds the per-frame action labels on this.
+- **Scoring per activity.** `run_recorded.py --performance performances/example.json` now reports `by_activity` next to the overall score (`posesim.scoring.score_by_label`).
+
+The example through the whole pipeline (realistic render, 120 frames, a person found on every frame):
+
+| activity | frames | median MPJPE | p95 |
+| --- | --- | --- | --- |
+| walk | 32 | 25.7 mm | 35.3 mm |
+| wave | 30 | 23.4 mm | 27.3 mm |
+| punch | 9 | 34.3 mm | 52.0 mm |
+| idle (includes the hand and foot posed by hand) | 49 | 37.1 mm | 63.6 mm |
+| all | 120 | 29.4 mm | 61.5 mm |
+
+So the freeform pose is the hardest: the pipeline is still far inside the 80 mm target but about 40% worse than on a walk.
+
+A finding from the first version of this performance: it sidestepped to (2.4, 0.9) m, which only one camera sees, and the per-activity table showed it at once (no person on 88% of the idle frames and every punch frame, while walking and waving were fine). The coverage map from the design tools gave the same answer, so the example now stays inside covered floor. For a performance, `run_scenario` and `run_recorded` report the person ratio but do not gate on it.

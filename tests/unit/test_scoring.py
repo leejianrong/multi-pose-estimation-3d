@@ -56,3 +56,33 @@ def test_score_counts_frames_with_a_person_and_takes_the_median_error():
 def test_score_ignores_frames_without_ground_truth():
     s = score([skel(9, [joints()])], {0: GT})
     assert s["mpjpe_median_mm"] is None
+
+
+def test_score_by_label_splits_the_error_by_what_the_figure_was_doing():
+    from posesim.scoring import score_by_label
+
+    gt = {0: GT, 1: GT, 2: GT, 3: GT}
+    skels = [
+        skel(0, [joints(0.01)]),
+        skel(1, [joints(0.01)]),
+        skel(2, [joints(0.05)]),
+        skel(3, []),  # nobody found on the last frame
+    ]
+    labels = {
+        0: {"activity": "walk"},
+        1: {"activity": "walk"},
+        2: {"activity": "wave"},
+        3: {"activity": "wave"},
+    }
+    out = score_by_label(skels, gt, labels)
+    assert out["walk"]["frames"] == 2
+    assert out["walk"]["mpjpe_median_mm"] == pytest.approx(10.0)
+    assert out["wave"]["frames"] == 2
+    assert out["wave"]["frames_with_person"] == 1
+    assert out["wave"]["mpjpe_median_mm"] == pytest.approx(50.0)
+
+
+def test_score_by_label_ignores_frames_without_a_label():
+    from posesim.scoring import score_by_label
+
+    assert score_by_label([skel(0, [joints()])], {0: GT}, {}) == {}
