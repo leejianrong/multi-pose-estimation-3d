@@ -7,12 +7,16 @@ const MIN_CAMERAS = 2;
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 const clone = <T>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
 
-/** Half the width (x) and depth (y) of a yawed length-by-width footprint. */
-export function halfExtent(o: { size: number[]; yaw_deg: number }): [number, number] {
+/** The mesh ripples by up to 1 + 1.6 * amplitude (objects.ts), so it can reach past its nominal box. */
+const RIPPLE_REACH = 1.6;
+
+/** Half the width (x) and depth (y) of a yawed footprint, ripple included (same as layout.py). */
+export function halfExtent(o: { size: number[]; yaw_deg: number; amplitude?: number }): [number, number] {
   const a = (o.yaw_deg * Math.PI) / 180;
   const c = Math.abs(Math.cos(a));
   const s = Math.abs(Math.sin(a));
-  const [hl, hw] = [o.size[0] / 2, o.size[1] / 2];
+  const reach = 1 + RIPPLE_REACH * (o.amplitude ?? 0);
+  const [hl, hw] = [(o.size[0] / 2) * reach, (o.size[1] / 2) * reach];
   return [hl * c + hw * s, hl * s + hw * c];
 }
 

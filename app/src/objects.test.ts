@@ -1,3 +1,4 @@
+import * as THREE from "three";
 import { expect, test } from "vitest";
 import { buildSculpture, convexHull, rng, type ObjectSpec } from "./objects";
 import { distanceToPolygon } from "./proximity";
@@ -71,4 +72,29 @@ test("the two poles are single points, not rings of jittered vertices", () => {
   for (let i = 0; i < pos.count; i++)
     if (Math.hypot(pos.getX(i), pos.getY(i)) < 1e-6) tops.add(pos.getZ(i).toFixed(5));
   expect(tops.size).toBeLessThanOrEqual(2); // top pole and bottom pole
+});
+
+test("the material changes how it looks, not the shape or the footprint", () => {
+  const resin = buildSculpture({ ...spec, material: "resin" });
+  const matte = buildSculpture({ ...spec, material: "matte" });
+  const metal = buildSculpture({ ...spec, material: "metal" });
+  expect(matte.hash).toBe(resin.hash);
+  expect(metal.footprint).toEqual(resin.footprint);
+  const m = (o: typeof resin) => o.mesh.material as THREE.MeshPhysicalMaterial;
+  expect(m(matte).roughness).toBeGreaterThan(m(resin).roughness);
+  expect(m(metal).metalness).toBeGreaterThan(0.5);
+  expect(m(resin).clearcoat).toBe(1);
+});
+
+test("a spec without a material is resin, so older designs look as before", () => {
+  const a = buildSculpture(spec).mesh.material as THREE.MeshPhysicalMaterial;
+  const b = buildSculpture({ ...spec, material: "resin" }).mesh.material as THREE.MeshPhysicalMaterial;
+  expect([a.roughness, a.metalness, a.clearcoat]).toEqual([b.roughness, b.metalness, b.clearcoat]);
+});
+
+test("changing a parameter changes the footprint it reports", () => {
+  const small = buildSculpture({ ...spec, size: [1, 0.6, 0.6] }).footprint;
+  const big = buildSculpture({ ...spec, size: [2.4, 1.2, 0.9] }).footprint;
+  const span = (f: number[][]) => Math.max(...f.map((p) => p[0])) - Math.min(...f.map((p) => p[0]));
+  expect(span(big)).toBeGreaterThan(span(small) * 1.5);
 });

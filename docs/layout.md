@@ -69,3 +69,13 @@ Things worth knowing:
 - Reload consistency is tested: fast tests check that fusion triangulates with the new rig and that a stale rig fails (`tests/unit/test_services.py`), and an integration test starts real nodes, reloads to a design with fewer cameras and checks the old node is gone (`make test-integration`).
 - indah resumes a tab's session on reload, so the server drops the session first and `<posesim-reload>` waits 1.2 s before reloading.
 - `run_scenario.py` and `run_recorded.py` still use `config/room.json` and `calibration/`; moving them onto designs is separate work.
+
+## Object designer (MP3D-35)
+
+Click an object in the editor and the **Object designer** card edits it: seed (and a "new seed" button), colour, material (resin, matte, metal), length, width, height, waves and amplitude. The 3D view redraws while a slider moves and shows the footprint as a yellow line with its size; the room preview and camera thumbnails follow when a control is released. Designed objects are part of the layout, so Save keeps them (`material` is a new optional field, resin by default, so older designs look as before).
+
+![Object designer](img/object-designer.png)
+
+- **Same parameters, same mesh.** The shape depends only on seed, size, waves and amplitude, through a seeded generator (`buildSculpture`, tested); colour and material change the look only, and a test checks the footprint does not move with the material.
+- **The footprint is bigger than the nominal box.** The ripple can push the surface out to 1 + 1.6 x amplitude of its length and width (the footprint above is 2.48 x 1.20 m for a 1.8 x 0.9 m box at amplitude 0.3). The room checks, in Python and in the editor, use that reach, so a rippled sculpture cannot poke through a wall; enlarging one next to a wall nudges it inward instead of failing, and one too big for the room is refused with a message.
+- **The designer sends only the fields it owns.** Position and yaw stay with the room editor, and the designer keeps its own edits for 1.5 s after sending them, because the server echoes every edit back and an older echo would otherwise undo a newer change. This was a real bug found while checking it in the browser.

@@ -58,12 +58,12 @@ def blank_png(w: int, h: int, rgb: tuple[int, int, int]) -> bytes:
     )
 
 
-MODULE_NAMES = ("room", "feeder", "sound", "editor", "preview", "reload")
+MODULE_NAMES = ("room", "feeder", "sound", "editor", "preview", "designer", "reload")
 MODULES = {name: ROOT / "app" / f"dist-{name}" / f"{name}.js" for name in MODULE_NAMES}
 HAVE_MODULES = all(p.exists() for p in MODULES.values())  # built by `npm run build:modules` in app/
 if HAVE_MODULES:
     for name, path in MODULES.items():
-        events = ["change"] if name == "editor" else []
+        events = {"editor": ["change", "select"], "designer": ["change"]}.get(name, [])
         indah.register_component(f"posesim-{name}", module=path, events=events)
 RENDER = json.loads((ROOT / "config" / "render.json").read_text())
 QUALITY = os.environ.get(

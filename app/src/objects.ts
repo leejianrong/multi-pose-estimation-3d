@@ -2,6 +2,15 @@ import * as THREE from "three";
 import { mergeVertices } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import type { Pt } from "./proximity";
 
+export type Material = "resin" | "matte" | "metal";
+
+/** Surface presets for MeshPhysicalMaterial. Resin is what every design had before materials existed. */
+export const MATERIALS: Record<Material, { roughness: number; metalness: number; clearcoat: number; clearcoatRoughness: number }> = {
+  resin: { roughness: 0.18, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.08 }, // glossy resin over fibreglass
+  matte: { roughness: 0.75, metalness: 0, clearcoat: 0, clearcoatRoughness: 0.5 }, // painted plaster
+  metal: { roughness: 0.28, metalness: 0.9, clearcoat: 0.3, clearcoatRoughness: 0.2 }, // brushed bronze
+};
+
 export interface ObjectSpec {
   id: string;
   seed: number;
@@ -11,6 +20,7 @@ export interface ObjectSpec {
   waves: number;
   amplitude: number; // fraction of the radius
   color: string;
+  material?: Material; // how the surface looks; the shape does not depend on it
 }
 
 export interface SculptureObject {
@@ -83,13 +93,7 @@ export function buildSculpture(spec: ObjectSpec): SculptureObject {
   geo.deleteAttribute("normal");
   geo = mergeVertices(geo, 1e-5);
   geo.computeVertexNormals();
-  const mat = new THREE.MeshPhysicalMaterial({
-    color: spec.color,
-    roughness: 0.18,
-    metalness: 0.0,
-    clearcoat: 1,
-    clearcoatRoughness: 0.08, // glossy resin over fibreglass
-  });
+  const mat = new THREE.MeshPhysicalMaterial({ color: spec.color, ...MATERIALS[spec.material ?? "resin"] });
   const mesh = new THREE.Mesh(geo, mat);
   mesh.castShadow = true;
   mesh.receiveShadow = true;

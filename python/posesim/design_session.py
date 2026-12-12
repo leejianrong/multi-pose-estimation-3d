@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Any
 
 from .coverage import coverage
-from .layout import DESIGNS_DIR, Layout, LayoutError, save, validate
+from .layout import DESIGNS_DIR, Layout, LayoutError, SculptureSpec, save, validate
 
 RESERVED = {"default"}  # the built-in design: tests and the demo start from it
 NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9 _-]{0,60}")
@@ -34,6 +34,37 @@ class DesignSession:
         self.errors = []
         self.coverage = coverage(layout).to_dict()
         return True
+
+    def update_object(self, object_id: str, changes: dict[str, Any]) -> bool:
+        """Apply redesigned fields to one sculpture (from the object designer).
+
+        `changes` may be the whole object or just the fields that changed; the rest is kept, so a
+        designer holding a stale position cannot move the object.
+
+        A bigger sculpture is nudged back inside the room rather than refused; one that cannot
+        fit at all is refused with the reason.
+        """
+        data = self.layout.model_dump(mode="json")
+        index = next((i for i, o in enumerate(data["objects"]) if o["id"] == object_id), None)
+        if index is None:
+            self.errors = [f"there is no object {object_id}"]
+            return False
+        spec = {**data["objects"][index], **changes}
+        try:
+            half_x, half_y = SculptureSpec.model_validate(spec).half_extent
+        except ValueError:
+            half_x = half_y = 0.0  # let the full validation below explain what is wrong
+        w, d, _ = data["room"]["size"]
+        x, y = spec["position"]
+        spec = {
+            **spec,
+            "position": [
+                max(-(w / 2 - half_x), min(w / 2 - half_x, x)) if half_x < w / 2 else x,
+                max(-(d / 2 - half_y), min(d / 2 - half_y, y)) if half_y < d / 2 else y,
+            ],
+        }
+        data["objects"][index] = spec
+        return self.apply(data)
 
     def save(self, name: str) -> Path | None:
         """Save as `name` (file: lower-cased, dashed); None, with errors set, if the name is bad."""

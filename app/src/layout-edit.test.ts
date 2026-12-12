@@ -37,6 +37,12 @@ test("half extent follows the yaw like the Python check", () => {
   expect(y).toBeCloseTo(1);
 });
 
+test("a rippled sculpture takes more room than its nominal box", () => {
+  const [flat] = halfExtent({ size: [2, 1, 1], yaw_deg: 0, amplitude: 0 });
+  const [rippled] = halfExtent({ size: [2, 1, 1], yaw_deg: 0, amplitude: 0.3 });
+  expect(rippled).toBeCloseTo(flat * 1.48, 6); // up to 1 + 1.6 * amplitude, as the mesh ripples
+});
+
 test("dragging an object into a wall stops it at the wall", () => {
   const l = moveElement(base(), "object", "obj0", [-9, 0]);
   inside(l);
