@@ -102,3 +102,32 @@ test("the same inputs give the same path (replays are deterministic)", () => {
   }
   expect(a.state).toEqual(b.state);
 });
+
+test("faceAt turns the figure on the spot to look at a point, then stops turning", () => {
+  const p = new Puppet(cfg, 1, 1, 0);
+  p.faceAt(1, 3); // straight up the room: heading pi/2
+  run(p, 0.5, none);
+  expect(p.state.heading).toBeCloseTo(Math.PI / 2, 2);
+  expect(p.state.x).toBe(1);
+  expect(p.state.y).toBe(1);
+  expect(p.state.speed).toBe(0);
+  const before = p.state.heading;
+  run(p, 0.5, none);
+  expect(p.state.heading).toBe(before);
+});
+
+test("walking cancels a pending turn", () => {
+  const p = new Puppet(cfg, 0, 0, 0);
+  p.faceAt(0, 5);
+  p.step(0.02, { forward: 0, right: 1 }, NORTH, room);
+  run(p, 0.5, none);
+  expect(p.state.heading).toBeCloseTo(0, 1); // went right (+X) and kept that heading
+});
+
+test("it can say whether it has finished turning", () => {
+  const p = new Puppet(cfg, 0, 0, 0);
+  p.faceAt(0, 5);
+  expect(p.turning).toBe(true);
+  run(p, 0.5, none);
+  expect(p.turning).toBe(false);
+});

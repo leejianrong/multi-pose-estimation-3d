@@ -61,6 +61,13 @@ def main() -> int:
         help="replay a recorded puppet performance (a file in performances/) instead of the "
         "scripted walk; its length sets the duration",
     )
+    ap.add_argument(
+        "--tour",
+        type=int,
+        metavar="SEED",
+        help="walk a seeded tour of the objects (face each, dwell, act) instead of the circle",
+    )
+    ap.add_argument("--stops", type=int, help="objects to visit on a tour (config default)")
     ap.add_argument("--dump-frames", action="store_true", help="keep received JPEGs in the run dir")
     args = ap.parse_args()
 
@@ -117,6 +124,8 @@ def main() -> int:
             f"http://127.0.0.1:{vite_port}/?scenario=v1&duration={args.duration}&fps={args.fps}"
             + (f"&quality={args.quality}" if args.quality else "")
             + (f"&performance={args.performance}" if args.performance else "")
+            + (f"&tour={args.tour}" if args.tour is not None else "")
+            + (f"&stops={args.stops}" if args.stops else "")
         )
         out = subprocess.run(
             ["node", "scripts/scenario.mjs", url, str(run_dir / "room.png"), str(args.timeout)],
@@ -143,7 +152,7 @@ def main() -> int:
         # Pass/fail uses node capacity, not end-to-end throughput: send_fps and node_fps are
         # reported but depend on the browser's rendering speed (software GL here).
         checks = evaluate(report, TARGETS, list(nodes))
-        if args.performance:
+        if args.performance or args.tour is not None:
             # The person ratio and the baseline are for the scripted circle walk. A performance
             # goes wherever it was recorded, including where fewer than 2 cameras see; the ratio
             # is still reported.
@@ -151,6 +160,9 @@ def main() -> int:
         else:
             gate = json.loads((ROOT / "config" / "regression_baseline.json").read_text())
             checks |= regression_checks(report, baseline_for(gate, report.get("quality", "")))
+    plan = report.pop("performance_plan", None)
+    if plan:
+        (run_dir / "performance.json").write_text(json.dumps(plan, indent=1))
     report["targets"] = TARGETS
     report["checks"] = checks
     report["passed"] = bool(checks) and all(checks.values())

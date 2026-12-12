@@ -110,6 +110,7 @@ export default class Feeder extends HTMLElement {
     await sim.load(url(cfg.avatar.path), url(cfg.avatar.animation_path), cfg.avatar.clip);
 
     const puppet = new PuppetDriver(sim, cfg, this.#fps);
+    puppet.setObjects(sculptures.map((o) => ({ id: o.spec.id, footprint: o.footprint })));
     this.#stopPuppet = () => puppet.close();
     const streamer = new Streamer(calibs, cfg.services.nodes, this.#host);
     // Gains only drive the sculptures' pulse, which the cameras see; the tones are in <posesim-sound>.

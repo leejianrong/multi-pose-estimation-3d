@@ -118,6 +118,22 @@
           "hz": 2.5
         }
       }
+    },
+    "tour": {
+      "stops": 3,
+      "stand_distance_m": 0.2,
+      "dwell_s": [
+        3.0,
+        6.0
+      ],
+      "actions": [
+        "wave",
+        "arms_up",
+        "dance",
+        "punch",
+        "crouch"
+      ],
+      "tail_s": 1.0
     }
   },
   "services": {

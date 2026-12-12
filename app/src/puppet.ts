@@ -24,6 +24,7 @@ const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 export class Puppet {
   state: PuppetState;
   target: [number, number] | null = null;
+  private faceHeading: number | null = null;
 
   constructor(
     private cfg: PuppetConfig,
@@ -40,6 +41,16 @@ export class Puppet {
 
   stop(): void {
     this.target = null;
+    this.faceHeading = null;
+  }
+
+  /** Turn on the spot to look at the point (x, y); any walking cancels it. */
+  faceAt(x: number, y: number): void {
+    this.faceHeading = Math.atan2(y - this.state.y, x - this.state.x);
+  }
+
+  get turning(): boolean {
+    return this.faceHeading !== null;
   }
 
   /**
@@ -54,6 +65,7 @@ export class Puppet {
     const keys = Math.hypot(input.forward, input.right);
     if (keys > 0) {
       this.target = null;
+      this.faceHeading = null;
       const f = viewAzimuth;
       const r = viewAzimuth - Math.PI / 2;
       dx = Math.cos(f) * input.forward + Math.cos(r) * input.right;
@@ -75,8 +87,19 @@ export class Puppet {
     const len = Math.hypot(dx, dy);
     if (len === 0) {
       s.speed = 0;
+      if (this.faceHeading !== null) {
+        const turn = wrap(this.faceHeading - s.heading);
+        const maxTurn = this.cfg.turn_rate_rad_s * dt;
+        if (Math.abs(turn) <= maxTurn) {
+          s.heading = this.faceHeading;
+          this.faceHeading = null;
+        } else {
+          s.heading = wrap(s.heading + Math.sign(turn) * maxTurn);
+        }
+      }
       return;
     }
+    this.faceHeading = null;
     dx /= len;
     dy /= len;
     const want = Math.atan2(dy, dx);

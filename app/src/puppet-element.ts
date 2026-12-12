@@ -152,7 +152,14 @@ export default class PuppetControls extends HTMLElement {
         this.#status.textContent = `not a performance file: ${e}`;
       }
     });
-    row.append(rec, "Replay a file:", file);
+    const tour = document.createElement("button");
+    tour.textContent = "Tour the objects";
+    tour.dataset.tour = "1";
+    tour.disabled = true;
+    tour.title = "Walk up to each object, face it, stay a while and act (a new random tour each time)";
+    tour.addEventListener("click", () => sendCmd({ type: "tour", seed: Math.floor(Math.random() * 1e6) }));
+    this.#buttons.push(tour);
+    row.append(rec, tour, "Replay a file:", file);
     return row;
   }
   #recBtn?: HTMLButtonElement;
