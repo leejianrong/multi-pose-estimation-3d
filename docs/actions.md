@@ -35,3 +35,13 @@ Reading it: crouch and sit are told by the legs (ankles and knees move up toward
 Two actions count as distinguishable if some joint's mean position differs by 10 cm, or some joint's mean speed by 30 cm/s (`config/gestures.json`, `distinguishable`). All 28 pairs, including each action against idle, pass. The check also runs as `tests/integration/test_actions_performance.py`, together with checks that every action plays in order and returns to idle, lasts as long as configured (this found a bug: an action configured for 5.0 s ran 51 frames at 10 fps because 0.1 added fifty times is just under 5.0), and that a jump lifts the pelvis at least 25 cm.
 
 The table is computed from ground truth. The pipeline reproduces ground truth to about 30 mm (see the per-activity scores in [puppet.md](puppet.md)), so differences of 10 cm and more survive it; whether the detectors can use them is what MP3D-47 and MP3D-48 measure.
+
+## Ground-truth labels beside each run (MP3D-46)
+
+Every frame the sim says what the figure is doing (`app/src/labels.ts`: `activity` is `idle`, `walk` or the action's name, plus the action, limbs posed by hand, position and heading). `run_scenario.py` and `run_recorded.py` now write `labels.jsonl` into the run directory, one JSON line per unbroken stretch:
+
+```json
+{"person": 0, "activity": "wave", "action": "wave", "start_frame": 140, "end_frame": 169, "t_start": 14.0, "t_end": 17.0}
+```
+
+`end_frame` is the last frame inside the window and `t_end` the end of that frame. `person` is always 0 until the sim has more than one figure (MP3D-53). The per-frame form stays in `labels.json` (recorded runs) for scoring; `posesim.labels` reads and writes both shapes. Labels match what plays: the integration test renders `performances/actions.json` and checks that each action's window starts on the frame it was commanded, has the configured length, and is followed by idle.

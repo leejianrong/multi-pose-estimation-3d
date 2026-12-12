@@ -14,6 +14,7 @@ import sys
 import time
 from pathlib import Path
 
+from posesim.labels import windows, write_jsonl
 from posesim.scenario_checks import baseline_for, evaluate, node_capacity_fps, regression_checks
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -160,6 +161,9 @@ def main() -> int:
         else:
             gate = json.loads((ROOT / "config" / "regression_baseline.json").read_text())
             checks |= regression_checks(report, baseline_for(gate, report.get("quality", "")))
+    labels = report.pop("labels_by_frame", None)
+    if labels:
+        write_jsonl(run_dir / "labels.jsonl", windows(labels, args.fps))
     plan = report.pop("performance_plan", None)
     if plan:
         (run_dir / "performance.json").write_text(json.dumps(plan, indent=1))
