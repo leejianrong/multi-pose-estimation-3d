@@ -1,9 +1,12 @@
 /**
  * <posesim-sound>: the proximity tones as a web component for indah's custom-component seam.
  * Listens to fusion directly: one tone per sculpture, panned by its x, loud when a person is
- * close. Props: config (room.json), objects (sculpture specs), speakers (the design's speakers: each
+ * close; each detected gesture (fusion's /gestures stream) also plays its own sound on the sculpture
+ * nearest the person. Props: config (room.json), objects (sculpture specs), speakers (the design's speakers: each
  * tone is spread over them by distance), host. Click once to unlock audio.
  */
+import { ActionSounder, type GestureEvent } from "./action-sound";
+import { ToneActionVoice } from "./action-voice";
 import { buildSculpture, type ObjectSpec } from "./objects";
 import { distanceToPolygon, pelvisXY } from "./proximity";
 import { PENTATONIC_HZ, ProximityMixer, SpeakerBus, ToneVoice, startOnGesture } from "./sound";
@@ -62,10 +65,23 @@ export default class Sound extends HTMLElement {
     );
     this.#mixer = mixer;
     startOnGesture();
+    const sounder = new ActionSounder(
+      cfg.action_sounds,
+      sculptures.map((o) => ({ id: o.spec.id, x: o.spec.position[0], footprint: o.footprint })),
+      cfg.size[0] / 2,
+      new ToneActionVoice(),
+    );
+    const openGestures = () => {
+      const ws = new WebSocket(`ws://${this.#host}:${cfg.services.fusion}/gestures`);
+      ws.onmessage = (e) => sounder.onGesture(JSON.parse(e.data as string) as GestureEvent);
+      ws.onclose = () => setTimeout(openGestures, 1000);
+    };
+    openGestures();
     const open = () => {
       const ws = new WebSocket(`ws://${this.#host}:${cfg.services.fusion}`);
       ws.onmessage = (e) => {
         const m = JSON.parse(e.data as string) as Skeleton3D;
+        sounder.onSkeleton(m);
         const nearest: Record<string, number> = {};
         for (const person of m.people) {
           const pelvis = pelvisXY(person.joints);

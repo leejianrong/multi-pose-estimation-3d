@@ -18,6 +18,7 @@ from websockets.asyncio.client import connect
 from websockets.asyncio.server import ServerConnection, serve
 
 from .calibration import Calibration, load
+from .gestures import GestureDetector, load_config
 from .messages import Accuracy, Person3D, Pose2D, Skeleton3D
 from .triangulate import triangulate_skeleton
 
@@ -66,8 +67,15 @@ def fuse_frame(calibs: dict[str, Calibration], poses: dict[str, Pose2D]) -> Skel
 
 
 class Fusion:
-    def __init__(self, calibs: dict[str, Calibration], window_s: float = 0.15):
+    def __init__(
+        self,
+        calibs: dict[str, Calibration],
+        window_s: float = 0.15,
+        gestures: dict | None = None,
+    ):
         self.calibs = calibs
+        self.detector = GestureDetector(gestures) if gestures else None
+        self.gesture_viewers: set[ServerConnection] = set()
         self.window_s = window_s
         self.pending: dict[int, tuple[float, dict[str, Pose2D]]] = {}
         self.last_emitted = -1
@@ -111,12 +119,18 @@ class Fusion:
         return out
 
     async def publish(self, skel: Skeleton3D) -> None:
-        data = skel.model_dump_json()
-        for ws in list(self.subscribers):
+        await self._send(self.subscribers, skel.model_dump_json())
+        if self.detector:
+            for event in self.detector.update(skel):
+                await self._send(self.gesture_viewers, event.model_dump_json())
+
+    @staticmethod
+    async def _send(viewers: set[ServerConnection], data: str) -> None:
+        for ws in list(viewers):
             try:
                 await ws.send(data)
             except Exception:
-                self.subscribers.discard(ws)
+                viewers.discard(ws)
 
     async def relay_accuracy(self, raw: str | bytes) -> None:
         """Forward a sim-page accuracy report to /accuracy viewers; a malformed one is dropped."""
@@ -160,11 +174,12 @@ async def run(fusion: Fusion, node_urls: list[str], host: str, port: int) -> Non
             finally:
                 fusion.accuracy_viewers.discard(ws)
             return
-        fusion.subscribers.add(ws)
+        viewers = fusion.gesture_viewers if path.endswith("/gestures") else fusion.subscribers
+        viewers.add(ws)
         try:
             await ws.wait_closed()
         finally:
-            fusion.subscribers.discard(ws)
+            viewers.discard(ws)
 
     async with serve(handler, host, port):
         log.info("fusion publishing Skeleton3D on ws://%s:%d", host, port)
@@ -188,10 +203,13 @@ def main() -> None:
     ap.add_argument("--host", default="127.0.0.1")
     ap.add_argument("--port", type=int, default=9100)
     ap.add_argument("--window-ms", type=float, default=150)
+    ap.add_argument("--gestures", default="config/gestures.json", help="'' turns detection off")
     args = ap.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(message)s")
     calibs = load_calibrations(args.calibration_dir)
-    asyncio.run(run(Fusion(calibs, args.window_ms / 1000), args.nodes, args.host, args.port))
+    gestures = load_config(args.gestures) if args.gestures else None
+    fusion = Fusion(calibs, args.window_ms / 1000, gestures)
+    asyncio.run(run(fusion, args.nodes, args.host, args.port))
 
 
 if __name__ == "__main__":

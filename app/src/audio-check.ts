@@ -4,6 +4,8 @@
  * Driven by app/scripts/audio_check.mjs; not part of any build.
  */
 import * as Tone from "tone";
+import { ToneActionVoice } from "./action-voice";
+import type { ActionPatch } from "./action-sound";
 import { SpeakerBus, ToneVoice } from "./sound";
 import { ProximityMixer } from "./sound-mix";
 import type { LayoutSpeaker } from "./types";
@@ -26,5 +28,33 @@ async function measure(speakers: LayoutSpeaker[], source: [number, number]): Pro
   return { left: rms(buf.getChannelData(0)), right: rms(buf.getChannelData(1)) };
 }
 
-(window as unknown as { __measure: typeof measure }).__measure = measure;
+/** Renders one action patch offline and reports what it sounds like: how long, how loud, how high. */
+async function measureAction(patch: ActionPatch): Promise<{ peak: number; duration_s: number; zero_cross_hz: number; first_ms: number }> {
+  const sr = 44100;
+  const buf = await Tone.Offline(() => {
+    new ToneActionVoice(Tone.getDestination()).play(patch, { pan: 0 });
+  }, 2.5, 1, sr);
+  const x = buf.getChannelData(0);
+  let peak = 0;
+  for (const v of x) peak = Math.max(peak, Math.abs(v));
+  const floor = peak * 0.05;
+  let first = -1;
+  let last = 0;
+  let crossings = 0;
+  let prev = 0; // the sign of the last sample above the floor
+  for (let i = 0; i < x.length; i++) {
+    if (Math.abs(x[i]) <= floor) continue;
+    if (first < 0) first = i;
+    last = i;
+    const sign = Math.sign(x[i]);
+    if (prev !== 0 && sign !== prev) crossings++;
+    prev = sign;
+  }
+  const dur = first < 0 ? 0 : (last - first) / sr;
+  return { peak, duration_s: dur, zero_cross_hz: dur > 0 ? crossings / 2 / dur : 0, first_ms: first < 0 ? -1 : (first / sr) * 1000 };
+}
+
+const w = window as unknown as { __measure: typeof measure; __measureAction: typeof measureAction };
+w.__measure = measure;
+w.__measureAction = measureAction;
 document.title = "ready";

@@ -69,3 +69,29 @@ def test_moving_a_speaker_changes_what_comes_out(measured):
 def test_extra_speakers_fold_into_the_two_channels(measured):
     m = measured["four_speakers_near_left"]
     assert m["left"] > 4 * m["right"]
+
+
+# --- action sounds (MP3D-50): each of the six is audible and unlike the others -----------------
+
+
+def test_every_action_sound_is_audible_and_starts_at_once(measured):
+    for name, m in measured["actions"].items():
+        assert m["peak"] > 0.02, f"{name} is silent"
+        assert 0 <= m["first_ms"] < 150, f"{name} starts {m['first_ms']} ms in"
+
+
+def test_the_six_action_sounds_differ_in_length_or_pitch(measured):
+    """Distinct by ear is judged by what can be measured: how long it lasts and how high it is."""
+    acts = measured["actions"]
+    assert len(acts) == 6
+    names = sorted(acts)
+    for i, a in enumerate(names):
+        for b in names[i + 1 :]:
+            da, db = acts[a], acts[b]
+            long_ratio = max(da["duration_s"], db["duration_s"]) / max(
+                1e-3, min(da["duration_s"], db["duration_s"])
+            )
+            pitch_ratio = max(da["zero_cross_hz"], db["zero_cross_hz"]) / max(
+                1.0, min(da["zero_cross_hz"], db["zero_cross_hz"])
+            )
+            assert long_ratio > 1.25 or pitch_ratio > 1.25, (a, b, da, db)

@@ -57,3 +57,22 @@ First run (realistic quality, 3 examples per gesture):
 Two things changed after that run, both on estimated skeletons: the thigh-pitch limit went from 30 to 40 degrees (the estimate reads about 32 where the truth is 8), and the punch limits relaxed from 0.72 / 4.5 to 0.68 / 2.5 (at 10 fps and a detection every third frame the jab's speed is blurred, and one jab only reached 0.71). Both were tuned on this same run with only 3 examples per gesture, so the 1.00 scores are optimistic; run with `--repeats` higher in `make_gesture_eval.py` for a firmer number.
 
 The remaining crouch miss is not the detector: in that window the pipeline kept the person in 1 of 30 frames (a blind spot or occlusion), so there was nothing to detect. Crouch stays under the 0.9 target and the script says so.
+
+## Action sounds, v0 (MP3D-50)
+
+Fusion runs the `GestureDetector` on every skeleton it publishes and sends the `GestureEvent`s as JSON on a second websocket path, `ws://host:9100/gestures` (skeletons stay on the root path). `fusion --gestures ''` turns detection off.
+
+`<posesim-sound>` listens to that stream. `ActionSounder` (`app/src/action-sound.ts`) keeps each person's latest pelvis from the skeleton stream and, on a `start` (held posture) or `trigger` (movement) event, plays that gesture's patch on the sculpture nearest the person, panned to that sculpture's side. An `end` is silent. There is no conductor yet (that is E5): every action has one fixed patch.
+
+| action | patch (`config/room.json`, `action_sounds`) |
+| --- | --- |
+| crouch | low membrane thump, C2 |
+| sit | soft FM tone, G2, long tail |
+| arms up | rising sawtooth sweep, C4 to C6 |
+| wave | AM bell, E5 |
+| punch | short noise burst |
+| jump | square blip sweeping A4 to A5 |
+
+**Distinct**: `tests/integration/test_audio_graph.py` renders each patch alone through Tone.js offline in Chromium and requires every pair to differ by 25% or more in length or in pitch (zero-crossing rate), and each to be audible. The rendered numbers: crouch 0.36 s, sit 1.6 s, arms up 1.4 s, wave 0.9 s, punch 0.08 s noise, jump 0.3 s. That is a measurable stand-in; nobody has listened to them (no audio device here), so tune by ear on real speakers.
+
+**Latency**: the sound is requested in the same tick the event arrives (`lastLatencyMs`, tested against `action_sound_latency_ms` = 150 in the config); Tone then adds its 0.1 s look-ahead, and the offline render starts sound within 3 ms of the request. So the sound follows the event by about 0.1 s, plus the websocket hop on localhost. On top of that is the detector's own delay, 0.3 to 1.2 s from the start of the movement (see MP3D-49), which is the larger part of what a person perceives.

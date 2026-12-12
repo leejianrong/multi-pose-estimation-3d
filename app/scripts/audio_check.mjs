@@ -1,5 +1,6 @@
 // Usage: node scripts/audio_check.mjs <url of audio-check.html>
 // Prints {scenario: {left, right}} measured from an offline render of the real Tone.js graph.
+import { readFileSync } from "node:fs";
 import { chromium } from "playwright";
 
 const url = process.argv[2];
@@ -24,6 +25,12 @@ const scenarios = {
 const out = {};
 for (const [name, [speakers, source]] of Object.entries(scenarios)) {
   out[name] = await page.evaluate(([s, p]) => window.__measure(s, p), [speakers, source]);
+}
+// each action patch, rendered alone: what does it sound like
+const patches = JSON.parse(readFileSync(new URL("../../config/room.json", import.meta.url), "utf8")).action_sounds;
+out.actions = {};
+for (const [name, patch] of Object.entries(patches)) {
+  out.actions[name] = await page.evaluate((p) => window.__measureAction(p), patch);
 }
 await browser.close();
 if (errors.length) {
