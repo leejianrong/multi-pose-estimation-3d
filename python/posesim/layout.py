@@ -1,0 +1,194 @@
+"""The layout: one versioned file for a design (room, cameras, objects, speakers).
+
+Room frame: metres, Z up, +Y front, origin at the room centre on the floor. A layout that loads
+is one the rest of the system can use: everything is inside the room and the rig can triangulate.
+"""
+
+from __future__ import annotations
+
+import json
+import math
+import re
+from pathlib import Path
+from typing import Any, Literal
+
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
+
+LAYOUT_VERSION = 2
+DESIGNS_DIR = Path(__file__).resolve().parents[2] / "designs"
+Vec3 = tuple[float, float, float]
+
+
+class LayoutError(ValueError):
+    """A layout file that cannot be used, with the reason in words."""
+
+
+class _Strict(BaseModel):
+    model_config = ConfigDict(extra="forbid")  # a typo'd field must fail, not vanish
+
+
+class Room(_Strict):
+    size: tuple[float, float, float]  # width (x), depth (y), height (z)
+
+    @field_validator("size")
+    @classmethod
+    def _positive(cls, v: Vec3) -> Vec3:
+        if any(s <= 0 for s in v):
+            raise ValueError("size must be positive in every dimension")
+        return v
+
+
+class Image(_Strict):
+    width: int = Field(gt=0)
+    height: int = Field(gt=0)
+
+
+class Camera(_Strict):
+    id: str
+    position: Vec3
+    target: Vec3
+    vfov_deg: float = Field(gt=10, lt=170)
+    dist: tuple[float, float, float, float, float] = (0, 0, 0, 0, 0)  # lens distortion
+
+    @model_validator(mode="after")
+    def _aims_somewhere(self) -> Camera:
+        if math.dist(self.position, self.target) < 1e-6:
+            raise ValueError(f"camera {self.id}: target must differ from position")
+        return self
+
+
+class SculptureSpec(_Strict):
+    id: str
+    seed: int
+    position: tuple[float, float]
+    yaw_deg: float = 0
+    size: tuple[float, float, float]  # length, width, height
+    waves: int = Field(ge=0)
+    amplitude: float = Field(ge=0, le=1)
+    color: str
+
+    @field_validator("size")
+    @classmethod
+    def _positive(cls, v: Vec3) -> Vec3:
+        if any(s <= 0 for s in v):
+            raise ValueError("size must be positive in every dimension")
+        return v
+
+    @field_validator("color")
+    @classmethod
+    def _hex(cls, v: str) -> str:
+        if not re.fullmatch(r"#[0-9a-fA-F]{6}", v):
+            raise ValueError("color must look like #2f6f8f")
+        return v
+
+    @property
+    def half_extent(self) -> tuple[float, float]:
+        """Half the width (x) and depth (y) of the yawed length-by-width footprint."""
+        c, s = abs(math.cos(math.radians(self.yaw_deg))), abs(math.sin(math.radians(self.yaw_deg)))
+        half_l, half_w = self.size[0] / 2, self.size[1] / 2
+        return half_l * c + half_w * s, half_l * s + half_w * c
+
+
+class Speaker(_Strict):
+    id: str
+    position: Vec3
+    channel: Literal["left", "right"]
+
+
+class Layout(_Strict):
+    version: Literal[2] = LAYOUT_VERSION
+    name: str
+    room: Room
+    image: Image
+    cameras: list[Camera]
+    objects: list[SculptureSpec] = []
+    speakers: list[Speaker] = []
+
+    @model_validator(mode="after")
+    def _consistent(self) -> Layout:
+        w, d, h = self.room.size
+        if len(self.cameras) < 2:
+            raise ValueError("a layout needs at least 2 cameras to triangulate")
+        for kind, items in (
+            ("camera", self.cameras),
+            ("object", self.objects),
+            ("speaker", self.speakers),
+        ):
+            ids = [i.id for i in items]
+            dupes = sorted({i for i in ids if ids.count(i) > 1})
+            if dupes:
+                raise ValueError(f"duplicate {kind} id: {', '.join(dupes)}")
+
+        def inside(p: Vec3, margin: float = 0.0) -> bool:
+            return abs(p[0]) <= w / 2 - margin and abs(p[1]) <= d / 2 - margin and 0 <= p[2] <= h
+
+        for item in (*self.cameras, *self.speakers):
+            if not inside(item.position):
+                raise ValueError(
+                    f"{item.id} at {list(item.position)} is outside the room {[w, d, h]}"
+                )
+        for o in self.objects:
+            x, y = o.position
+            hx, hy = o.half_extent
+            if abs(x) + hx > w / 2 or abs(y) + hy > d / 2:
+                raise ValueError(f"{o.id} at {[x, y]} extends outside the room")
+        return self
+
+
+def _describe(path: Path, err: ValidationError) -> str:
+    lines = []
+    for e in err.errors():
+        where = ".".join(str(p) for p in e["loc"])
+        msg = e["msg"].removeprefix("Value error, ")
+        lines.append(f"{where}: {msg}" if where else msg)
+    return f"{path}: invalid layout:\n  " + "\n  ".join(lines)
+
+
+def load(path: Path | str) -> Layout:
+    path = Path(path)
+    try:
+        text = path.read_text()
+    except FileNotFoundError:
+        raise LayoutError(f"{path}: not found") from None
+    try:
+        data = json.loads(text)
+    except json.JSONDecodeError as e:
+        raise LayoutError(f"{path}: not valid JSON ({e})") from None
+    version = data.get("version") if isinstance(data, dict) else None
+    if version != LAYOUT_VERSION:
+        raise LayoutError(f"{path}: version {version}, expected {LAYOUT_VERSION}")
+    try:
+        return Layout.model_validate(data)
+    except ValidationError as e:
+        raise LayoutError(_describe(path, e)) from None
+
+
+def save(layout: Layout, path: Path | str) -> None:
+    Path(path).parent.mkdir(parents=True, exist_ok=True)
+    Path(path).write_text(json.dumps(layout.model_dump(mode="json"), indent=2) + "\n")
+
+
+def migrate_v1(room: dict[str, Any], objects: dict[str, Any], name: str) -> Layout:
+    """Build a design from the v1 files (config/room.json and config/objects.json).
+
+    v1 had no speakers; a left/right pair is added at the front wall so the design can be heard.
+    """
+    w, d, _ = room["size"]
+    return Layout.model_validate(
+        {
+            "version": LAYOUT_VERSION,
+            "name": name,
+            "room": {"size": room["size"]},
+            "image": {"width": room["camera_width"], "height": room["camera_height"]},
+            "cameras": room["cameras"],
+            "objects": objects["objects"],
+            "speakers": [
+                {"id": "spk-left", "position": [-w / 2 + 0.5, d / 2 - 0.3, 1.0], "channel": "left"},
+                {
+                    "id": "spk-right",
+                    "position": [w / 2 - 0.5, d / 2 - 0.3, 1.0],
+                    "channel": "right",
+                },
+            ],
+        }
+    )

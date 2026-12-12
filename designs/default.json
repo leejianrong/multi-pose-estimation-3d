@@ -1,0 +1,153 @@
+{
+  "version": 2,
+  "name": "default",
+  "room": {
+    "size": [
+      8.0,
+      6.0,
+      3.0
+    ]
+  },
+  "image": {
+    "width": 640,
+    "height": 480
+  },
+  "cameras": [
+    {
+      "id": "cam0",
+      "position": [
+        -3.6,
+        -2.6,
+        2.8
+      ],
+      "target": [
+        0.0,
+        0.0,
+        0.9
+      ],
+      "vfov_deg": 45.0,
+      "dist": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "id": "cam1",
+      "position": [
+        3.6,
+        -2.6,
+        2.8
+      ],
+      "target": [
+        0.0,
+        0.0,
+        0.9
+      ],
+      "vfov_deg": 45.0,
+      "dist": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "id": "cam2",
+      "position": [
+        0.0,
+        3.0,
+        2.6
+      ],
+      "target": [
+        0.0,
+        0.0,
+        0.9
+      ],
+      "vfov_deg": 45.0,
+      "dist": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ]
+    }
+  ],
+  "objects": [
+    {
+      "id": "obj0",
+      "seed": 11,
+      "position": [
+        -2.7,
+        1.2
+      ],
+      "yaw_deg": 20.0,
+      "size": [
+        1.8,
+        0.9,
+        0.8
+      ],
+      "waves": 3,
+      "amplitude": 0.16,
+      "color": "#2f6f8f"
+    },
+    {
+      "id": "obj1",
+      "seed": 23,
+      "position": [
+        2.6,
+        0.6
+      ],
+      "yaw_deg": -35.0,
+      "size": [
+        1.6,
+        0.9,
+        0.75
+      ],
+      "waves": 4,
+      "amplitude": 0.2,
+      "color": "#b0583a"
+    },
+    {
+      "id": "obj2",
+      "seed": 47,
+      "position": [
+        0.2,
+        -2.1
+      ],
+      "yaw_deg": 0.0,
+      "size": [
+        1.9,
+        0.85,
+        0.85
+      ],
+      "waves": 2,
+      "amplitude": 0.14,
+      "color": "#6b8f4e"
+    }
+  ],
+  "speakers": [
+    {
+      "id": "spk-left",
+      "position": [
+        -3.5,
+        2.7,
+        1.0
+      ],
+      "channel": "left"
+    },
+    {
+      "id": "spk-right",
+      "position": [
+        3.5,
+        2.7,
+        1.0
+      ],
+      "channel": "right"
+    }
+  ]
+}
