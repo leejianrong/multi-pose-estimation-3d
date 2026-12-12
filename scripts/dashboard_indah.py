@@ -1,16 +1,15 @@
-"""Prototype dashboard built with indah (MP3D-16). Optional: indah is not a project dependency.
+"""The posesim app, built with indah: design a room, then run it live. Optional dependency.
 
-`make demo` starts this together with the nodes and fusion. Build the browser modules first with
-`npm run build:modules` in app/. To run just this script:
+One process, two modes. Setup mode (scripts/setup_page.py) is the room editor with a 3D preview;
+**Go live** applies the design: calibration is regenerated, the camera nodes and fusion are
+restarted from it (python/posesim/services.py) and the page reloads into live mode. Live mode
+connects to the camera nodes' /poses and the fusion websocket: per-camera FPS and latency, a timing
+chart, 2D keypoints per camera, the 3D room view and the simulation that feeds the cameras (the
+<posesim-feeder> module; it reports each frame's MPJPE to fusion on /accuracy). **Edit design**
+goes back to setup. `make demo` starts in live mode with designs/default.json, `make design` in
+setup mode. Build the browser modules first with `npm run build:modules` in app/.
 
-    uv run --with indah python scripts/dashboard_indah.py
-
-It connects to the camera nodes' /poses and the fusion websocket, so it shows what the pipeline
-produces: per-camera FPS and latency, a timing chart, 2D keypoints per camera and a top-down
-room map.
-The camera tiles show the node's /preview image (about 2 per second) with that frame's keypoints.
-The simulation runs in this page too (the <posesim-feeder> module), so no other page is needed;
-it reports each frame's MPJPE to fusion on /accuracy.
+    POSESIM_MODE=setup uv run --with indah python scripts/dashboard_indah.py
 """
 
 # pyright: basic
@@ -24,21 +23,24 @@ import struct
 import time
 import zlib
 from collections import deque
+from collections.abc import Callable
 from pathlib import Path
 from statistics import median
 
 import indah  # type: ignore[import-not-found]
 import websockets
 
+from posesim.coverage import layout_to_calibrations
+from posesim.layout import DESIGNS_DIR, Layout, load
+from posesim.services import FUSION_PORT, NODE_PORT_BASE, Plan, ServiceManager
+from setup_page import build_setup
+
 ROOT = Path(__file__).resolve().parent.parent
-ROOM = json.loads((ROOT / "config" / "room.json").read_text())
-OBJECTS = json.loads((ROOT / "config" / "objects.json").read_text())["objects"]
-W, H = ROOM["camera_width"], ROOM["camera_height"]
-RW, RH = ROOM["size"][0], ROOM["size"][1]
+BASE_ROOM = json.loads((ROOT / "config" / "room.json").read_text())  # avatar, lighting, surfaces
 HOST = "127.0.0.1"
 FPS_TARGET = 10.0
 MPJPE_TARGET_MM = 80.0
-COLORS = {"cam0": "#2f6f8f", "cam1": "#b0583a", "cam2": "#6b8f4e"}
+PALETTE = ["#2f6f8f", "#b0583a", "#6b8f4e", "#8a5fa8", "#b8902e", "#3f8f87", "#a8456b", "#667"]
 
 
 def blank_png(w: int, h: int, rgb: tuple[int, int, int]) -> bytes:
@@ -56,44 +58,64 @@ def blank_png(w: int, h: int, rgb: tuple[int, int, int]) -> bytes:
     )
 
 
-MODULES = {
-    name: ROOT / "app" / f"dist-{name}" / f"{name}.js" for name in ("room", "feeder", "sound")
-}
+MODULE_NAMES = ("room", "feeder", "sound", "editor", "preview", "reload")
+MODULES = {name: ROOT / "app" / f"dist-{name}" / f"{name}.js" for name in MODULE_NAMES}
 HAVE_MODULES = all(p.exists() for p in MODULES.values())  # built by `npm run build:modules` in app/
 if HAVE_MODULES:
     for name, path in MODULES.items():
-        indah.register_component(f"posesim-{name}", module=path)
+        events = ["change"] if name == "editor" else []
+        indah.register_component(f"posesim-{name}", module=path, events=events)
 RENDER = json.loads((ROOT / "config" / "render.json").read_text())
 QUALITY = os.environ.get(
     "POSESIM_QUALITY"
 )  # draft | normal | realistic; default in config/render.json
-CALIBS = [
-    json.loads((ROOT / "calibration" / f"{cam}.json").read_text())
-    for cam in ROOM["services"]["nodes"]
-]
-TILE = blank_png(W // 4, H // 4, (24, 28, 36))
-MAP = blank_png(int(RW * 60), int(RH * 60), (24, 28, 36))
-SCULPTURES = [
-    {
-        "x": (o["position"][0] - o["size"][0] / 2 + RW / 2) / RW,
-        "y": (RH / 2 - o["position"][1] - o["size"][1] / 2) / RH,
-        "w": o["size"][0] / RW,
-        "h": o["size"][1] / RH,
-        "label": o["id"],
-        "color": o["color"],
-    }
-    for o in OBJECTS
-]
+
+
+class LiveContext:
+    """Everything the live page needs to know about the design that is running."""
+
+    def __init__(self, layout: Layout, plan: Plan) -> None:
+        self.layout = layout
+        self.cams = list(plan.node_ports)
+        self.node_ports = plan.node_ports
+        self.fusion_port = plan.fusion_port
+        self.W, self.H = layout.image.width, layout.image.height
+        self.RW, self.RH = layout.room.size[0], layout.room.size[1]
+        self.colors = {c: PALETTE[i % len(PALETTE)] for i, c in enumerate(self.cams)}
+        self.room = {
+            **BASE_ROOM,
+            "size": list(layout.room.size),
+            "camera_width": self.W,
+            "camera_height": self.H,
+            "cameras": [{"id": c} for c in self.cams],
+            "services": {"nodes": dict(plan.node_ports), "fusion": plan.fusion_port},
+        }
+        self.objects = [o.model_dump(mode="json") for o in layout.objects]
+        self.calibs = [c.model_dump() for c in layout_to_calibrations(layout)]
+        self.tile = blank_png(self.W // 4, self.H // 4, (24, 28, 36))
+        self.map = blank_png(int(self.RW * 60), int(self.RH * 60), (24, 28, 36))
+        self.sculptures = [
+            {
+                "x": (o["position"][0] - o["size"][0] / 2 + self.RW / 2) / self.RW,
+                "y": (self.RH / 2 - o["position"][1] - o["size"][1] / 2) / self.RH,
+                "w": o["size"][0] / self.RW,
+                "h": o["size"][1] / self.RH,
+                "label": o["id"],
+                "color": o["color"],
+            }
+            for o in self.objects
+        ]
 
 
 class Monitor:
-    def __init__(self) -> None:
-        self.cams = list(ROOM["services"]["nodes"])
+    def __init__(self, ctx: LiveContext) -> None:
+        self.ctx = ctx
+        self.cams = ctx.cams
         self.fps = {c: indah.Signal("-") for c in self.cams}
         self.tone = {c: indah.Signal("neutral") for c in self.cams}
         self.node_ms = {c: indah.Signal("-") for c in self.cams}
         self.keypoints = {c: indah.Signal([]) for c in self.cams}
-        self.image = {c: indah.Signal(TILE) for c in self.cams}
+        self.image = {c: indah.Signal(ctx.tile) for c in self.cams}
         self._kp_by_frame = {c: {} for c in self.cams}
         self.people = indah.Signal("0")
         self.mpjpe = indah.Signal("-")
@@ -104,7 +126,7 @@ class Monitor:
         self.people3d = indah.Signal([])
         self.sim_t = indah.Signal(0.0)
         self.chart = indah.Chart(
-            series=[{"label": c, "stroke": COLORS[c]} for c in self.cams],
+            series=[{"label": c, "stroke": ctx.colors[c]} for c in self.cams],
             title="Node time per frame (ms)",
             x_label="frame",
         )
@@ -125,7 +147,7 @@ class Monitor:
             self._ms[cam].append(total)
             self.node_ms[cam].set(f"{median(self._ms[cam]):.0f} ms")
         pts = [
-            {"x": x / W, "y": y / H, "color": COLORS[cam]}
+            {"x": x / self.ctx.W, "y": y / self.ctx.H, "color": self.ctx.colors[cam]}
             for person in m["people"]
             for x, y, c in person["keypoints"]
             if c > 0.3
@@ -165,7 +187,13 @@ class Monitor:
             if hips:
                 x = sum(j[0] for j in hips) / len(hips)
                 y = sum(j[1] for j in hips) / len(hips)
-                pts.append({"x": (x + RW / 2) / RW, "y": (RH / 2 - y) / RH, "color": "#e8b923"})
+                pts.append(
+                    {
+                        "x": (x + self.ctx.RW / 2) / self.ctx.RW,
+                        "y": (self.ctx.RH / 2 - y) / self.ctx.RH,
+                        "color": "#e8b923",
+                    }
+                )
         self.floor.set(pts)
         # one chart row per fused frame, with each node's latest time
         row = [m["frame_id"]] + [self._ms[c][-1] if self._ms[c] else None for c in self.cams]
@@ -182,22 +210,24 @@ async def listen(url: str, on_msg, binary: bool = False) -> None:
             await asyncio.sleep(1)
 
 
-def build() -> indah.Session:
-    mon = Monitor()
+def build_live(
+    ctx: LiveContext, reload_token: indah.Signal, edit_design: Callable[[], None]
+) -> indah.Component:
+    mon = Monitor(ctx)
     started: list[asyncio.Task] = []
 
     async def start() -> None:
         if started:
             return
-        for cam, port in ROOM["services"]["nodes"].items():
+        for cam, port in ctx.node_ports.items():
             url = f"ws://{HOST}:{port}/poses"
             started.append(asyncio.create_task(listen(url, lambda m, c=cam: mon.on_pose(c, m))))
-        for cam, port in ROOM["services"]["nodes"].items():
+        for cam, port in ctx.node_ports.items():
             url = f"ws://{HOST}:{port}/preview"
             started.append(
                 asyncio.create_task(listen(url, lambda m, c=cam: mon.on_preview(c, m), binary=True))
             )
-        url = f"ws://{HOST}:{ROOM['services']['fusion']}"
+        url = f"ws://{HOST}:{ctx.fusion_port}"
         started.append(asyncio.create_task(listen(url, mon.on_skeleton)))
         started.append(asyncio.create_task(listen(url + "/accuracy", mon.on_accuracy)))
 
@@ -248,10 +278,10 @@ def build() -> indah.Session:
             children=[
                 indah.custom(
                     "posesim-room",
-                    config=ROOM,
+                    config=ctx.room,
                     render=RENDER,
                     quality=QUALITY,
-                    objects=OBJECTS,
+                    objects=ctx.objects,
                     people=mon.people3d,
                     t=mon.sim_t,
                     repoBase="/repo",
@@ -267,16 +297,16 @@ def build() -> indah.Session:
             children=[
                 indah.custom(
                     "posesim-feeder",
-                    config=ROOM,
+                    config=ctx.room,
                     render=RENDER,
                     quality=QUALITY,
-                    calibs=CALIBS,
-                    objects=OBJECTS,
+                    calibs=ctx.calibs,
+                    objects=ctx.objects,
                     repoBase="/repo",
                     host=HOST,
                     fps=10,
                 ),
-                indah.custom("posesim-sound", config=ROOM, objects=OBJECTS, host=HOST),
+                indah.custom("posesim-sound", config=ctx.room, objects=ctx.objects, host=HOST),
             ],
         )
         if HAVE_MODULES
@@ -285,28 +315,94 @@ def build() -> indah.Session:
     floor = indah.Card(
         title="Room, top-down",
         children=[
-            indah.ImageOverlay(MAP, boxes=SCULPTURES, points=lambda: mon.floor.value),
+            indah.ImageOverlay(ctx.map, boxes=ctx.sculptures, points=lambda: mon.floor.value),
             indah.Text(lambda: f"fusion {mon.fuse_wait_ms.value} per frame"),
         ],
     )
     page = indah.Column(
         children=[
+            indah.custom("posesim-reload", token=reload_token),
             indah.Text("# posesim live\n\nPipeline view: nodes, fusion, room.", markdown=True),
-            indah.Button("Connect to pipeline", on_click=start),
+            indah.Row(
+                children=[
+                    indah.Button("Connect to pipeline", on_click=start),
+                    indah.Button("Edit design", on_click=edit_design),
+                ]
+            ),
             *([simulation] if simulation else []),
             stats,
             indah.Grid(columns="1fr 1fr", children=[room3d or floor, mon.chart]),
             tiles,
         ]
     )
-    return indah.Session(page)
+    return page
 
 
-# The simulation module talks to the nodes and fusion from the browser, so the CSP must allow them.
-CONNECT = [
-    f"ws://{HOST}:{port}"
-    for port in [*ROOM["services"]["nodes"].values(), ROOM["services"]["fusion"]]
-]
+class App:
+    """Which page the server builds, and the services behind live mode (one user, one process)."""
+
+    def __init__(self) -> None:
+        self.mode = "setup"
+        self.layout = load(Path(os.environ.get("POSESIM_DESIGN", DESIGNS_DIR / "default.json")))
+        self.services = ServiceManager(ROOT / "runs" / "live")
+        self.context: LiveContext | None = None
+
+    def go_live(self, layout: Layout) -> None:
+        plan = self.services.start(layout)  # blocks until the nodes and fusion are listening
+        self.layout = layout
+        self.context = LiveContext(layout, plan)
+        self.mode = "live"
+
+    def go_setup(self) -> None:
+        self.services.stop()
+        self.context = None
+        self.mode = "setup"
+
+
+APP = App()
+
+
+def build(ctx: indah.Context) -> indah.Session:
+    reload_token = indah.Signal(0)
+
+    def bump() -> None:
+        """Make this tab load the page for the new mode.
+
+        indah resumes a tab's session on reload, so the old session is dropped first (a little
+        after the token goes out; <posesim-reload> waits longer than that before reloading).
+        """
+        reload_token.set(reload_token.value + 1)
+
+        async def drop() -> None:
+            await asyncio.sleep(0.5)
+            ctx.app.state.store.discard(ctx.sid)
+
+        ctx.spawn(drop())
+
+    if APP.mode == "live" and APP.context is not None:
+
+        def edit_design() -> None:
+            APP.go_setup()
+            bump()
+
+        return indah.Session(build_live(APP.context, reload_token, edit_design))
+
+    async def go_live(layout: Layout) -> str | None:
+        try:
+            await asyncio.to_thread(APP.go_live, layout)
+        except Exception as e:  # a missing model, a port in use, a node that crashed
+            return f"could not go live: {e} (see runs/live/logs)"
+        bump()
+        return None
+
+    return indah.Session(
+        build_setup(APP.layout, BASE_ROOM, RENDER, QUALITY or "normal", go_live, reload_token)
+    )
+
+
+# The sim and sound modules talk to the nodes and fusion from the browser, so the CSP must allow
+# them: ports for up to 16 cameras, then fusion.
+CONNECT = [f"ws://{HOST}:{NODE_PORT_BASE + i}" for i in range(16)] + [f"ws://{HOST}:{FUSION_PORT}"]
 app = indah.create_app(session_factory=build, csp_connect_hosts=CONNECT)
 # indah has no static-files option, but its app is a plain Starlette app, so the avatar and
 # animation files can be served same-origin (the room module may fetch them under indah's CSP).
@@ -316,4 +412,9 @@ from starlette.staticfiles import StaticFiles  # type: ignore[import-not-found] 
 app.router.routes.append(Mount("/repo/assets", StaticFiles(directory=ROOT / "assets")))
 
 if __name__ == "__main__":
+    if os.environ.get("POSESIM_MODE", "live") == "live":
+        print(
+            "Starting cameras and fusion (the first run downloads the pose models)...", flush=True
+        )
+        APP.go_live(APP.layout)
     indah.launch(app)
