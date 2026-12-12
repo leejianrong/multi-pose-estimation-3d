@@ -15,9 +15,10 @@
     "build:preview": "MODULE=preview vite build -c vite.module.config.ts",
     "build:designer": "MODULE=designer vite build -c vite.module.config.ts",
     "build:mixpreview": "MODULE=mixpreview vite build -c vite.module.config.ts",
+    "build:puppet": "MODULE=puppet vite build -c vite.module.config.ts",
     "build:reload": "MODULE=reload vite build -c vite.module.config.ts",
     "build:setup": "npm run build:editor && npm run build:preview && npm run build:designer && npm run build:mixpreview",
-    "build:modules": "npm run build:room && npm run build:feeder && npm run build:sound && npm run build:editor && npm run build:preview && npm run build:designer && npm run build:mixpreview && npm run build:reload",
+    "build:modules": "npm run build:room && npm run build:feeder && npm run build:sound && npm run build:editor && npm run build:preview && npm run build:designer && npm run build:mixpreview && npm run build:puppet && npm run build:reload",
     "test": "vitest run"
   },
   "devDependencies": {

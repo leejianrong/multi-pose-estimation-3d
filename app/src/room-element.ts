@@ -12,6 +12,7 @@ import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { prepareRender } from "./lighting";
 import { buildSculpture, type ObjectSpec } from "./objects";
 import { resolveLevel, type RenderConfig } from "./render";
+import { PUPPET_FRAME, sendCmd, setViewAzimuth, puppetOn, type PuppetFrame } from "./puppet-bus";
 import { Sim } from "./sim";
 import type { RoomConfig } from "./types";
 
@@ -56,7 +57,14 @@ export default class RoomView extends HTMLElement {
     this.#renderer = new THREE.WebGLRenderer({ canvas: this.#canvas, antialias: true });
     this.#controls = new OrbitControls(this.#camera, this.#canvas);
     this.#controls.target.set(0, 0, 1);
-    this.#controls.addEventListener("change", () => (this.#dirty = true));
+    this.#controls.addEventListener("change", () => {
+      this.#dirty = true;
+      this.#publishAzimuth();
+    });
+    this.#publishAzimuth();
+    window.addEventListener(PUPPET_FRAME, this.#onPuppet);
+    this.#canvas.addEventListener("pointerdown", this.#clickDown);
+    this.#canvas.addEventListener("pointerup", this.#clickUp);
     const loop = () => {
       const w = this.#canvas.clientWidth;
       const h = this.#canvas.clientHeight;
@@ -79,9 +87,56 @@ export default class RoomView extends HTMLElement {
 
   disconnectedCallback(): void {
     cancelAnimationFrame(this.#raf);
+    window.removeEventListener(PUPPET_FRAME, this.#onPuppet);
+    this.#canvas.removeEventListener("pointerdown", this.#clickDown);
+    this.#canvas.removeEventListener("pointerup", this.#clickUp);
     this.#controls?.dispose();
     this.#renderer?.dispose();
   }
+
+  /** The world angle this view looks along, so the puppet's keys are relative to it. */
+  #publishAzimuth(): void {
+    const d = new THREE.Vector3();
+    this.#camera.getWorldDirection(d);
+    setViewAzimuth(Math.atan2(d.y, d.x));
+  }
+
+  #onPuppet = (e: Event): void => {
+    const f = (e as CustomEvent<PuppetFrame>).detail;
+    if (!this.#sim) return;
+    if (f.enabled) this.#sim.updatePuppet(f.state, f.dt, f.action);
+    else this.#sim.clearPuppet();
+    this.#showTarget(f.enabled ? f.target : null);
+    this.#dirty = true;
+  };
+
+  #marker?: THREE.Mesh;
+  #showTarget(t: [number, number] | null): void {
+    if (!this.#sim) return;
+    if (!this.#marker) {
+      this.#marker = new THREE.Mesh(new THREE.RingGeometry(0.12, 0.17, 24), new THREE.MeshBasicMaterial({ color: 0x2f6f8f }));
+      this.#marker.layers.set(1); // dashboard only: the sensor cameras must not see it
+      this.#marker.position.z = 0.01;
+      this.#sim.scene.add(this.#marker);
+    }
+    this.#marker.visible = !!t;
+    if (t) this.#marker.position.set(t[0], t[1], 0.01);
+  }
+
+  // A click that did not drag walks the figure there; a drag orbits the view.
+  #downAt: [number, number] | null = null;
+  #clickDown = (e: PointerEvent): void => void (this.#downAt = [e.clientX, e.clientY]);
+  #clickUp = (e: PointerEvent): void => {
+    const d = this.#downAt;
+    this.#downAt = null;
+    if (!d || !puppetOn() || !this.#sim || Math.hypot(e.clientX - d[0], e.clientY - d[1]) > 4) return;
+    const r = this.#canvas.getBoundingClientRect();
+    const ndc = new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+    const ray = new THREE.Raycaster();
+    ray.setFromCamera(ndc, this.#camera);
+    const hit = ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 0, 1), 0), new THREE.Vector3());
+    if (hit) sendCmd({ type: "walkTo", x: hit.x, y: hit.y });
+  };
 
   set repoBase(v: string) {
     this.#repoBase = v;

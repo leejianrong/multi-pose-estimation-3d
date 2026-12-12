@@ -58,7 +58,7 @@ def blank_png(w: int, h: int, rgb: tuple[int, int, int]) -> bytes:
     )
 
 
-MODULE_NAMES = ("room", "feeder", "sound", "editor", "preview", "designer", "mixpreview", "reload")
+MODULE_NAMES = ("room", "feeder", "sound", "editor", "preview", "designer", "mixpreview", "puppet", "reload")
 MODULES = {name: ROOT / "app" / f"dist-{name}" / f"{name}.js" for name in MODULE_NAMES}
 HAVE_MODULES = all(p.exists() for p in MODULES.values())  # built by `npm run build:modules` in app/
 if HAVE_MODULES:
@@ -307,6 +307,7 @@ def build_live(
                     host=HOST,
                     fps=10,
                 ),
+                indah.custom("posesim-puppet"),
                 indah.custom(
                     "posesim-sound",
                     config=ctx.room,
