@@ -7,11 +7,13 @@ file is not type-checked strictly.
 # pyright: basic
 from __future__ import annotations
 
+import base64
 from collections.abc import Awaitable, Callable
 from pathlib import Path
 
 import indah  # type: ignore[import-not-found]
 
+from posesim.design_library import DesignLibrary, LibraryError, stem_of
 from posesim.design_session import DesignSession
 from posesim.layout import Layout
 
@@ -65,9 +67,85 @@ def build_setup(
         session.apply(detail)
         refresh()  # the editor always gets the authoritative layout back, valid or not
 
+    library = DesignLibrary(session.designs_dir)
+    chosen = indah.Signal("default")
+    listing = indah.Signal([])  # (stem, label) options of the library
+    thumb_tick = indah.Signal(0)  # bumped when files change, so the thumbnail is redrawn
+
+    def thumbnail() -> str:
+        thumb_tick.value  # noqa: B018  (read so the image follows file changes)
+        try:
+            svg = library.thumbnail(chosen.value).encode()
+            return "data:image/svg+xml;base64," + base64.b64encode(svg).decode()
+        except LibraryError:
+            return ""
+
+    confirm_delete = indah.Signal(False)
+    lib_status = indah.Signal("")
+
+    def refresh_library(pick: str | None = None) -> None:
+        entries = library.entries()
+        stems = [e.stem for e in entries]
+        want = pick or chosen.value
+        want = want if want in stems else (stems[0] if stems else "")
+
+        def label(e) -> str:
+            if e.error:
+                return f"{e.stem} (broken: {e.error})"
+            return f"{e.name}: {e.cameras} cameras, {e.objects} objects, {e.speakers} speakers"
+
+        def apply() -> None:
+            listing.set([(e.stem, label(e)) for e in entries])
+            chosen.set(want)
+            thumb_tick.set(thumb_tick.value + 1)
+
+        indah.batch(apply)
+
+    refresh_library()
+
+    def lib_action(fn) -> None:
+        try:
+            lib_status.set(fn() or "")
+        except LibraryError as e:
+            lib_status.set(str(e))
+
+    def on_open() -> str:
+        layout = library.load(chosen.value)
+        if not session.apply(layout.model_dump(mode="json")):
+            return "that design does not fit the current rules: " + "; ".join(session.errors)
+        name.set("my room" if layout.name == "default" else layout.name)
+        selected_id[0] = None
+        refresh()
+        return f"opened {layout.name}"
+
+    def on_duplicate() -> str:
+        stem = library.duplicate(chosen.value, name.value)
+        refresh_library(stem)
+        return f"copied to {stem}.json"
+
+    def on_rename() -> str:
+        stem = library.rename(chosen.value, name.value)
+        refresh_library(stem)
+        return f"renamed to {stem}.json"
+
+    def on_delete() -> str:
+        gone = chosen.value
+        library.delete(gone)
+        confirm_delete.set(False)
+        refresh_library()
+        return f"deleted {gone}"
+
+    def ask_delete() -> None:
+        if chosen.value == "default":
+            lib_status.set("the built-in design cannot be deleted")
+        else:
+            confirm_delete.set(True)
+
     def on_save() -> None:
         path = session.save(name.value)
         status.set(f"saved {path.relative_to(ROOT)}" if path else "not saved")
+        if path:
+            refresh_library(stem_of(name.value))
         refresh()
 
     async def on_live() -> None:
@@ -117,6 +195,48 @@ def build_setup(
                         quality=quality,
                         repoBase="/repo",
                     )
+                ],
+            ),
+            indah.Card(
+                title="Design library (saved in designs/)",
+                children=[
+                    indah.Row(
+                        children=[
+                            indah.Select(chosen, options=listing, label="Design"),
+                            indah.Image(thumbnail, alt="top-down view of the design"),
+                        ]
+                    ),
+                    indah.Row(
+                        children=[
+                            indah.Button("Open", on_click=lambda: lib_action(on_open)),
+                            indah.Button(
+                                "Duplicate as name below", on_click=lambda: lib_action(on_duplicate)
+                            ),
+                            indah.Button(
+                                "Rename to name below", on_click=lambda: lib_action(on_rename)
+                            ),
+                            indah.Button("Delete", on_click=ask_delete),
+                            indah.Text(lambda: lib_status.value),
+                        ]
+                    ),
+                    indah.Modal(
+                        [
+                            indah.Text(lambda: f"Delete {chosen.value}? This cannot be undone."),
+                            indah.Row(
+                                children=[
+                                    indah.Button(
+                                        "Delete it", on_click=lambda: lib_action(on_delete)
+                                    ),
+                                    indah.Button(
+                                        "Keep it", on_click=lambda: confirm_delete.set(False)
+                                    ),
+                                ]
+                            ),
+                        ],
+                        open=confirm_delete,
+                        title="Delete design",
+                        size="sm",
+                    ),
                 ],
             ),
             indah.Row(
