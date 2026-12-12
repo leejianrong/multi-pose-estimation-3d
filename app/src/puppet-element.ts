@@ -7,7 +7,8 @@
  * sent as events (puppet-bus.ts); it has no props.
  */
 import type { LimbName } from "./limb-goals";
-import { PUPPET_FRAME, sendCmd, type PuppetFrame } from "./puppet-bus";
+import { parsePerformance, type Performance } from "./performance";
+import { PERFORMANCE_EVENT, PUPPET_FRAME, sendCmd, type PuppetFrame } from "./puppet-bus";
 
 // Hanging at the side: where a limb starts when you take it over, in limb lengths from its root.
 const LIMB_UI: [LimbName, string, [number, number, number]][] = [
@@ -58,11 +59,13 @@ export default class PuppetControls extends HTMLElement {
       this.#buttons.push(b);
       row.append(b);
     }
-    wrap.append(label, hint, row, this.#limbPanel(), this.#status);
+    wrap.append(label, hint, row, this.#limbPanel(), this.#recordPanel(), this.#status);
     root.append(wrap);
     this.#box.addEventListener("change", () => {
       sendCmd({ type: "enable", on: this.#box.checked });
       for (const b of this.#buttons) b.disabled = !this.#box.checked;
+      if (this.#recBtn) this.#recBtn.disabled = !this.#box.checked;
+      this.#recordButton();
       if (!this.#box.checked) {
         this.#status.textContent = "scripted walk";
         for (const b of this.#limbBoxes) b.checked = false;
@@ -113,12 +116,67 @@ export default class PuppetControls extends HTMLElement {
     return box;
   }
 
+  /** Record what you do as a performance file, and play one back. */
+  #recordPanel(): HTMLElement {
+    const row = document.createElement("div");
+    row.style.cssText = "display:flex;gap:8px;align-items:center;font-size:12px;flex-wrap:wrap";
+    const rec = document.createElement("button");
+    rec.textContent = "Record";
+    rec.dataset.record = "1";
+    rec.disabled = true;
+    let recording = false;
+    rec.addEventListener("click", () => {
+      recording = !recording;
+      rec.textContent = recording ? "Stop and save" : "Record";
+      sendCmd({ type: "record", on: recording });
+    });
+    this.#recordButton = () => {
+      recording = false;
+      rec.textContent = "Record";
+    };
+    this.#recBtn = rec;
+    const file = document.createElement("input");
+    file.type = "file";
+    file.accept = "application/json,.json";
+    file.title = "Replay a performance file";
+    file.addEventListener("change", async () => {
+      const f = file.files?.[0];
+      if (!f) return;
+      try {
+        sendCmd({ type: "replay", performance: parsePerformance(JSON.parse(await f.text())) });
+        this.#box.checked = true;
+        for (const b of this.#buttons) b.disabled = false;
+        rec.disabled = false;
+        this.#status.textContent = `replaying ${f.name}`;
+      } catch (e) {
+        this.#status.textContent = `not a performance file: ${e}`;
+      }
+    });
+    row.append(rec, "Replay a file:", file);
+    return row;
+  }
+  #recBtn?: HTMLButtonElement;
+  #recordButton: () => void = () => {};
+
+  #save = (e: Event): void => {
+    const perf = (e as CustomEvent<Performance>).detail;
+    this.#recordButton();
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([JSON.stringify(perf, null, 1)], { type: "application/json" }));
+    a.download = `performance-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-")}.json`;
+    a.click();
+    URL.revokeObjectURL(a.href);
+    this.#status.textContent = `saved ${a.download}: ${perf.frames} frames; put it in performances/ to replay it in a scenario`;
+  };
+
   connectedCallback(): void {
+    window.addEventListener(PERFORMANCE_EVENT, this.#save);
     window.addEventListener(PUPPET_FRAME, this.#onFrame);
     this.#status.textContent = "scripted walk";
   }
 
   disconnectedCallback(): void {
+    window.removeEventListener(PERFORMANCE_EVENT, this.#save);
     window.removeEventListener(PUPPET_FRAME, this.#onFrame);
   }
 

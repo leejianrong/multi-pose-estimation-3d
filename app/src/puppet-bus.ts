@@ -7,6 +7,7 @@
  */
 import type { V3 } from "./limb-ik";
 import type { LimbName, ManualGoals } from "./limb-goals";
+import type { Performance } from "./performance";
 import type { PuppetState } from "./puppet";
 
 /** An action in progress: its name and how long it has been running (sim seconds). */
@@ -17,6 +18,7 @@ export interface ActiveAction {
 
 export const PUPPET_FRAME = "posesim:puppet";
 export const PUPPET_CMD = "posesim:puppet-cmd";
+export const PERFORMANCE_EVENT = "posesim:performance"; // a finished recording; detail: Performance
 
 export interface PuppetFrame {
   enabled: boolean;
@@ -31,7 +33,9 @@ export type PuppetCmd =
   | { type: "enable"; on: boolean }
   | { type: "walkTo"; x: number; y: number }
   | { type: "action"; name: string }
-  | { type: "limb"; limb: LimbName; goal: V3 | null }; // pose a limb by hand; null releases it
+  | { type: "limb"; limb: LimbName; goal: V3 | null } // pose a limb by hand; null releases it
+  | { type: "record"; on: boolean } // start or stop recording a performance
+  | { type: "replay"; performance: Performance }; // play a recorded performance from its start
 
 export function sendCmd(cmd: PuppetCmd): void {
   window.dispatchEvent(new CustomEvent(PUPPET_CMD, { detail: cmd }));

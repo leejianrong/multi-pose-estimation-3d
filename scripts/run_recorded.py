@@ -48,6 +48,8 @@ def render(args: argparse.Namespace, run_dir: Path) -> dict[str, Any]:
             url += f"&quality={args.quality}"
         if args.condition:
             url += f"&condition={args.condition}"
+        if args.performance:
+            url += f"&performance={args.performance}"
         out = subprocess.run(
             ["node", "scripts/render_frames.mjs", url, str(run_dir / "frames"), str(args.timeout)],
             cwd=ROOT / "app",
@@ -147,6 +149,10 @@ async def replay(args: argparse.Namespace, frames_dir: Path, run_dir: Path) -> d
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--duration", type=float, default=20, help="sim seconds")
+    ap.add_argument(
+        "--performance",
+        help="render a recorded puppet performance (a file in performances/) instead of the walk",
+    )
     ap.add_argument("--fps", type=float, default=10)
     ap.add_argument("--quality", help="render level from config/render.json")
     ap.add_argument("--condition", help="lighting condition from config/lighting_conditions.json")

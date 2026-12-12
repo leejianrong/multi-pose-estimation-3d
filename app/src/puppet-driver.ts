@@ -1,6 +1,7 @@
-import { PUPPET_CMD, sendFrame, setPuppetOn, viewAzimuth, type ActiveAction, type PuppetCmd } from "./puppet-bus";
-import type { ManualGoals } from "./limb-goals";
-import { Puppet, type PuppetInput } from "./puppet";
+import { PerformancePlayer, PerformanceRecorder, type Performance } from "./performance";
+import type { PuppetInput } from "./puppet";
+import { PUPPET_CMD, PERFORMANCE_EVENT, sendFrame, setPuppetOn, viewAzimuth, type PuppetCmd } from "./puppet-bus";
+import { PuppetSession } from "./puppet-session";
 import type { Sim } from "./sim";
 import type { RoomConfig } from "./types";
 
@@ -21,25 +22,25 @@ const typing = (e: Event) => {
 };
 
 /**
- * Runs the controlled figure for the feeder: reads the keys and click-to-walk commands, steps the
- * puppet by one simulated frame, poses the sim's avatar, and tells the room view what happened.
- * While off, the scripted walker runs as before.
+ * Runs the controlled figure for the feeder: reads the keys and commands from the page, steps a
+ * PuppetSession by one simulated frame, and tells the room view what happened. It can record the
+ * inputs as a performance. While off, the scripted walker runs as before.
  */
 export class PuppetDriver {
-  enabled = false;
-  readonly puppet: Puppet;
+  session: PuppetSession;
+  private player: PerformancePlayer | null = null;
+  private playFrame = 0;
   private down = new Set<string>();
-  private wasEnabled = false;
-  private limbs: ManualGoals = {};
-  private action: (ActiveAction & { seconds: number }) | null = null;
   private dispose: (() => void)[] = [];
+  private recorder: PerformanceRecorder | null = null;
+  private recordedFrames = 0;
 
   constructor(
     private sim: Sim,
     private cfg: RoomConfig,
     private fps: number,
   ) {
-    this.puppet = new Puppet(cfg.avatar.puppet, 0, 0);
+    this.session = new PuppetSession(sim, cfg, fps);
     const on = (type: string, fn: (e: Event) => void) => {
       window.addEventListener(type, fn);
       this.dispose.push(() => window.removeEventListener(type, fn));
@@ -48,6 +49,10 @@ export class PuppetDriver {
     on("keyup", (e) => this.key(e as KeyboardEvent, false));
     on("blur", () => this.down.clear());
     on(PUPPET_CMD, (e) => this.command((e as CustomEvent<PuppetCmd>).detail));
+  }
+
+  get enabled(): boolean {
+    return this.session.enabled;
   }
 
   close(): void {
@@ -64,24 +69,41 @@ export class PuppetDriver {
 
   private command(c: PuppetCmd): void {
     if (c.type === "enable") {
-      this.enabled = c.on;
+      this.stopRecording();
       setPuppetOn(c.on);
       this.down.clear();
-      this.action = null;
-      this.limbs = {};
-      if (!c.on) this.puppet.stop();
-    } else if (c.type === "walkTo" && this.enabled) {
-      this.action = null;
-      this.puppet.walkTo(c.x, c.y);
-    } else if (c.type === "limb" && this.enabled) {
-      this.limbs = { ...this.limbs, [c.limb]: c.goal };
-    } else if (c.type === "action" && this.enabled) {
-      const seconds = this.sim.actionSeconds(c.name);
-      if (seconds > 0) {
-        this.puppet.stop();
-        this.action = { name: c.name, age: 0, seconds };
-      }
+    } else if (c.type === "replay") {
+      this.stopRecording();
+      this.session = new PuppetSession(this.sim, this.cfg, this.fps, c.performance.start);
+      this.player = new PerformancePlayer(c.performance, this.session);
+      this.playFrame = 0;
+      setPuppetOn(true);
+      return;
+    } else if (c.type === "record") {
+      if (c.on) this.startRecording();
+      else this.stopRecording();
+      return;
+    } else if (this.recorder && this.enabled) {
+      this.recorder.command(this.recordedFrames, c); // takes effect on the next frame's step
     }
+    this.session.command(c);
+  }
+
+  private startRecording(): void {
+    if (!this.enabled || this.recorder) return;
+    const s = this.session.puppet.state;
+    const [w, d] = this.cfg.size;
+    this.recorder = new PerformanceRecorder(this.session.fps, [w, d], [s.x, s.y, s.heading]);
+    this.recordedFrames = 0;
+    for (const c of this.session.snapshot()) this.recorder.command(0, c); // limbs already posed
+  }
+
+  /** Ends a recording and hands the performance to whoever listens (the controls panel saves it). */
+  private stopRecording(): void {
+    if (!this.recorder) return;
+    const perf: Performance = this.recorder.finish(this.recordedFrames);
+    this.recorder = null;
+    window.dispatchEvent(new CustomEvent(PERFORMANCE_EVENT, { detail: perf }));
   }
 
   private input(): PuppetInput {
@@ -95,26 +117,17 @@ export class PuppetDriver {
 
   /** One simulated frame (call before capturing the cameras). */
   tick(): void {
-    const dt = 1 / this.fps;
-    if (!this.enabled) {
-      if (this.wasEnabled) {
-        this.sim.clearPuppet();
-        sendFrame({ enabled: false, state: this.puppet.state, dt, action: null, target: null, limbs: {} });
-      }
-      this.wasEnabled = false;
+    if (this.player) {
+      const frame = this.player.step(this.playFrame++);
+      if (this.playFrame >= this.player.frames) this.player = null; // finished: stays where it ended
+      if (frame) sendFrame(frame);
       return;
     }
-    this.wasEnabled = true;
-    const [w, d] = this.cfg.size;
     const input = this.input();
-    if (this.action && (input.forward || input.right)) this.action = null; // walking ends an action
-    this.puppet.step(dt, this.action ? { forward: 0, right: 0 } : input, viewAzimuth(), [w, d]);
-    const current = this.action && { name: this.action.name, age: this.action.age };
-    this.sim.updatePuppet(this.puppet.state, dt, current, this.limbs);
-    sendFrame({ enabled: true, state: { ...this.puppet.state }, dt, action: current, target: this.puppet.target, limbs: this.limbs });
-    if (this.action) {
-      this.action.age += dt;
-      if (this.action.age >= this.action.seconds) this.action = null; // back to idle
-    }
+    const azimuth = viewAzimuth();
+    this.recorder?.input(this.recordedFrames, input, azimuth);
+    const frame = this.session.tick(input, azimuth);
+    if (this.recorder && this.enabled) this.recordedFrames++;
+    if (frame) sendFrame(frame);
   }
 }

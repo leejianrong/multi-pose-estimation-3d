@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "fps": 10,
+  "room": [8, 6],
+  "start": [0, -1.5, 1.5708],
+  "frames": 120,
+  "events": [
+    { "frame": 0, "azimuth": 1.5708 },
+    { "frame": 0, "keys": [1, 0] },
+    { "frame": 20, "keys": [0, 0] },
+    { "frame": 22, "cmd": { "type": "action", "name": "wave" } },
+    { "frame": 55, "keys": [0, 1] },
+    { "frame": 75, "keys": [0, 0] },
+    { "frame": 78, "cmd": { "type": "limb", "limb": "left_hand", "goal": [0.3, -0.5, 0.5] } },
+    { "frame": 78, "cmd": { "type": "limb", "limb": "right_foot", "goal": [0.5, 0.1, -0.7] } },
+    { "frame": 100, "cmd": { "type": "action", "name": "punch" } }
+  ]
+}

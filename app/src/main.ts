@@ -3,6 +3,8 @@ import { Dashboard } from "./dashboard";
 import { buildSculpture, type ObjectSpec } from "./objects";
 import { ZoneTracker, distanceToPolygon, pelvisXY } from "./proximity";
 import { resolveCondition, resolveLevel, type ConditionsConfig, type RenderConfig } from "./render";
+import { PerformancePlayer, parsePerformance } from "./performance";
+import { PuppetSession } from "./puppet-session";
 import { Sim } from "./sim";
 import { PENTATONIC_HZ, ProximityMixer, ToneVoice, pulseIntensity, startOnGesture } from "./sound";
 import { waitingBanner } from "./status";
@@ -52,14 +54,21 @@ function sender(url: string): (m: unknown) => void {
  * app/scripts/render_frames.mjs). The pipeline can then play the files back at the true camera rate.
  * Open loop: the sculptures do not pulse, since nothing is fed back from the pipeline.
  */
-async function renderOffline(sim: Sim, calibs: Calibration[], fps: number, duration: number, quality: string): Promise<void> {
+async function renderOffline(
+  sim: Sim,
+  calibs: Calibration[],
+  fps: number,
+  duration: number,
+  quality: string,
+  pose: (frame: number) => void,
+): Promise<void> {
   const save = (window as unknown as { __saveFrame: (cam: string, frame: number, b64: string) => Promise<void> }).__saveFrame;
   const streamer = new Streamer(calibs, null);
   const gt: Record<number, GtSkeleton> = {};
   const t0 = performance.now();
   const frames = Math.round(duration * fps);
   for (let i = 0; i < frames; i++) {
-    sim.update(i / fps); // sim clock, so the recording does not depend on how long rendering took
+    pose(i); // sim clock, so the recording does not depend on how long rendering took
     gt[i] = sim.groundTruth();
     const { packets } = await streamer.render(sim.scene, i);
     for (const { rig, jpeg } of packets) {
@@ -104,7 +113,13 @@ async function main(): Promise<void> {
   const gains: Record<string, number> = {};
   await sim.loadRoom((p) => `/repo/${p}`);
   await sim.load(`/repo/${cfg.avatar.path}`, `/repo/${cfg.avatar.animation_path}`, cfg.avatar.clip);
-  if (q.get("render") !== null) return renderOffline(sim, calibs, camFps, duration, level.name);
+  // ?performance=<repo path>: replay a recorded puppet performance instead of the scripted walk.
+  const perfPath = q.get("performance");
+  const perf = perfPath ? parsePerformance(await json<unknown>(`/repo/${perfPath}`)) : null;
+  const player = perf && new PerformancePlayer(perf, new PuppetSession(sim, cfg, camFps, perf.start));
+  const pose = (frame: number) => (player ? void player.step(frame) : sim.update(frame / camFps));
+  const runSeconds = perf ? perf.frames / camFps : duration;
+  if (q.get("render") !== null) return renderOffline(sim, calibs, camFps, runSeconds, level.name, pose);
   const streamer = new Streamer(calibs, cfg.services.nodes, host);
   const dash = new Dashboard(root, sim.scene, calibs.map((c) => c.id), !scenario);
   dash.browserStats = streamer.stats;
@@ -157,12 +172,12 @@ async function main(): Promise<void> {
 
   let frameId = 0;
   let busy = false;
-  const maxFrames = Math.round(duration * camFps);
+  const maxFrames = Math.round(runSeconds * camFps);
   const tick = async () => {
     if (busy) return;
     busy = true;
     const t = frameId / camFps; // sim clock: deterministic regardless of wall pacing
-    sim.update(t);
+    pose(frameId);
     const gt = sim.groundTruth();
     const bitmaps = await streamer.capture(sim.scene, frameId, t);
     dash.onFrameSent(frameId, gt, bitmaps);
