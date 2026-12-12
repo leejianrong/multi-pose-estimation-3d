@@ -1,0 +1,38 @@
+/**
+ * How the puppet controls, the camera feeder and the room view talk (MP3D-39). They are separate
+ * modules in one page, so they cannot share imports at run time; they share window events:
+ *   posesim:puppet-cmd  controls -> feeder    what the user asked for
+ *   posesim:puppet      feeder -> room view   where the figure is after each simulated frame
+ *   window.__posesimView                      the room view's camera heading, for camera-relative keys
+ */
+import type { PuppetState } from "./puppet";
+
+export const PUPPET_FRAME = "posesim:puppet";
+export const PUPPET_CMD = "posesim:puppet-cmd";
+
+export interface PuppetFrame {
+  enabled: boolean;
+  state: PuppetState;
+  dt: number;
+  action: string | null;
+  target: [number, number] | null;
+}
+
+export type PuppetCmd = { type: "enable"; on: boolean } | { type: "walkTo"; x: number; y: number };
+
+export function sendCmd(cmd: PuppetCmd): void {
+  window.dispatchEvent(new CustomEvent(PUPPET_CMD, { detail: cmd }));
+}
+
+export function sendFrame(frame: PuppetFrame): void {
+  window.dispatchEvent(new CustomEvent(PUPPET_FRAME, { detail: frame }));
+}
+
+type View = { azimuth: number; puppetOn: boolean };
+const view = (): View => ((window as unknown as { __posesimView?: View }).__posesimView ??= { azimuth: Math.PI / 2, puppetOn: false });
+
+/** World angle the room view's camera looks along; the default view looks toward +Y. */
+export const viewAzimuth = (): number => view().azimuth;
+export const setViewAzimuth = (a: number): void => void (view().azimuth = a);
+export const puppetOn = (): boolean => view().puppetOn;
+export const setPuppetOn = (on: boolean): void => void (view().puppetOn = on);

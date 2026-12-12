@@ -11,6 +11,7 @@ import { Streamer } from "./streamer";
 import { buildSculpture, type ObjectSpec } from "./objects";
 import { mpjpe } from "./metrics";
 import { resolveLevel, type RenderConfig } from "./render";
+import { PuppetDriver } from "./puppet-driver";
 import { Sim } from "./sim";
 import { ProximityMixer, pulseIntensity } from "./sound-mix";
 import { distanceToPolygon, pelvisXY } from "./proximity";
@@ -45,6 +46,7 @@ export default class Feeder extends HTMLElement {
   #started = false;
   #timer = 0;
   #pulseRaf = 0;
+  #stopPuppet = () => {};
 
   constructor() {
     super();
@@ -89,6 +91,7 @@ export default class Feeder extends HTMLElement {
   disconnectedCallback(): void {
     clearInterval(this.#timer);
     cancelAnimationFrame(this.#pulseRaf);
+    this.#stopPuppet();
   }
 
   #maybeStart(): void {
@@ -106,6 +109,8 @@ export default class Feeder extends HTMLElement {
     await sim.loadRoom(url);
     await sim.load(url(cfg.avatar.path), url(cfg.avatar.animation_path), cfg.avatar.clip);
 
+    const puppet = new PuppetDriver(sim, cfg, this.#fps);
+    this.#stopPuppet = () => puppet.close();
     const streamer = new Streamer(calibs, cfg.services.nodes, this.#host);
     // Gains only drive the sculptures' pulse, which the cameras see; the tones are in <posesim-sound>.
     const mixer = new ProximityMixer(
@@ -153,7 +158,8 @@ export default class Feeder extends HTMLElement {
       if (busy || !streamer.connected) return;
       busy = true;
       const t = frameId / this.#fps; // sim clock: deterministic regardless of wall pacing
-      sim.update(t);
+      puppet.tick();
+      if (!puppet.enabled) sim.update(t);
       gtByFrame.set(frameId, sim.groundTruth());
       gtByFrame.delete(frameId - 300);
       const bitmaps = await streamer.capture(sim.scene, frameId, t);

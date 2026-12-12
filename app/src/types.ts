@@ -16,12 +16,30 @@ export interface SurfaceTextures {
   tile_m: number;
 }
 
+/** Settings for the controlled figure (config/room.json avatar.puppet). */
+export interface PuppetSettings {
+  speed_mps: number;
+  turn_rate_rad_s: number;
+  arrive_m: number;
+  wall_margin_m: number;
+  blend_s: number; // time to cross-fade between clips
+  clips: Record<string, string>; // action name -> clip name in the animation library
+}
+
 export interface RoomConfig {
   size: [number, number, number];
   camera_width: number;
   camera_height: number;
   cameras: { id: string }[];
-  avatar: { path: string; animation_path: string; clip: string; path_radius: number; speed_mps: number; shoulder_to_ankle_m: number };
+  avatar: {
+    path: string;
+    animation_path: string;
+    clip: string;
+    path_radius: number;
+    speed_mps: number;
+    shoulder_to_ankle_m: number;
+    puppet: PuppetSettings;
+  };
   services: { nodes: Record<string, number>; fusion: number };
   surfaces: {
     floor: SurfaceTextures;

@@ -57,7 +57,18 @@
     "clip": "Walk_Loop",
     "path_radius": 1.3,
     "speed_mps": 1.0,
-    "shoulder_to_ankle_m": 1.4
+    "shoulder_to_ankle_m": 1.4,
+    "puppet": {
+      "speed_mps": 1.2,
+      "turn_rate_rad_s": 8.0,
+      "arrive_m": 0.08,
+      "wall_margin_m": 0.3,
+      "blend_s": 0.25,
+      "clips": {
+        "idle": "Idle_Loop",
+        "walk": "Walk_Loop"
+      }
+    }
   },
   "services": {
     "nodes": {

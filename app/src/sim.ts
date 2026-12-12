@@ -5,6 +5,7 @@ import { loadEnvironment } from "./lighting";
 import type { NamedCondition, NamedLevel } from "./render";
 import type { SculptureObject } from "./objects";
 import type { Pt } from "./proximity";
+import type { PuppetState } from "./puppet";
 import type { GtSkeleton, RoomConfig, SurfaceTextures } from "./types";
 
 THREE.Object3D.DEFAULT_UP.set(0, 0, 1); // room frame: Z up, +Y front
@@ -41,6 +42,8 @@ export class Sim {
   private wallMat: THREE.MeshStandardMaterial;
   private wallSize: [number, number, number];
   private yawOffset = 0;
+  private actions: Record<string, THREE.AnimationAction> = {};
+  private puppetMode = false;
 
   constructor(private cfg: RoomConfig, readonly level: NamedLevel, readonly condition: NamedCondition = { name: "baseline" }) {
     const [W, D, H] = cfg.size;
@@ -190,6 +193,15 @@ export class Sim {
     if (!walk) throw new Error(`clip ${clip} not found in ${animationUrl}`);
     this.duration = walk.duration;
     this.mixer.clipAction(walk).play();
+    // The clips the controlled figure blends between; all run, and weights pick which is visible.
+    for (const [name, clipName] of Object.entries(this.cfg.avatar.puppet.clips)) {
+      const clip = THREE.AnimationClip.findByName(anims.animations, clipName);
+      if (!clip) throw new Error(`clip ${clipName} not found in ${animationUrl}`);
+      const a = this.mixer.clipAction(clip);
+      a.play();
+      this.actions[name] = a;
+    }
+    this.setScriptedWeights();
     this.pose(0);
     // Rescale so shoulder-to-ankle matches the config.
     model.updateMatrixWorld(true);
@@ -225,8 +237,49 @@ export class Sim {
     this.mixer?.setTime(t % this.duration);
   }
 
+  /** Scripted walk: only the scripted clip is visible. */
+  private setScriptedWeights(): void {
+    for (const [name, a] of Object.entries(this.actions)) a.setEffectiveWeight(this.cfg.avatar.puppet.clips[name] === this.cfg.avatar.clip ? 1 : 0);
+  }
+
+  /** Back to the scripted circle walk (used when puppet control is switched off). */
+  clearPuppet(): void {
+    if (!this.puppetMode) return;
+    this.puppetMode = false;
+    for (const a of Object.values(this.actions)) a.timeScale = 1;
+    this.setScriptedWeights();
+  }
+
+  get puppeted(): boolean {
+    return this.puppetMode;
+  }
+
+  /**
+   * Put the figure where the puppet is and advance its animation by `dt`. `action` (a key of
+   * avatar.puppet.clips) overrides the walk/idle choice. Deterministic: the same states and dts
+   * give the same frames.
+   */
+  updatePuppet(p: PuppetState, dt: number, action: string | null = null): void {
+    this.puppetMode = true;
+    const cfg = this.cfg.avatar;
+    const want = action && this.actions[action] ? action : p.speed > 0.05 ? "walk" : "idle";
+    const rate = dt / Math.max(cfg.puppet.blend_s, 1e-3);
+    for (const [name, a] of Object.entries(this.actions)) {
+      const target = name === want ? 1 : 0;
+      const w = a.getEffectiveWeight();
+      a.setEffectiveWeight(w + Math.max(-rate, Math.min(rate, target - w)));
+    }
+    if (this.actions.walk) this.actions.walk.timeScale = Math.max(p.speed, 0.3) / cfg.speed_mps;
+    this.mixer?.update(dt);
+    this.avatar.position.set(p.x, p.y, 0);
+    this.avatar.rotation.z = p.heading + this.yawOffset;
+    this.avatarShadow?.position.set(p.x, p.y, 0.004);
+    this.avatar.updateMatrixWorld(true);
+  }
+
   /** Walk a circle of path_radius around the room centre; t in seconds. */
   update(t: number): void {
+    if (this.puppetMode) return;
     const { path_radius: r, speed_mps: v } = this.cfg.avatar;
     const th = (v * t) / r;
     this.avatar.position.set(r * Math.cos(th), r * Math.sin(th), 0);
