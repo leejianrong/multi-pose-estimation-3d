@@ -32,6 +32,12 @@ out.actions = {};
 for (const [name, patch] of Object.entries(patches)) {
   out.actions[name] = await page.evaluate((p) => window.__measureAction(p), patch);
 }
+// limb mapping: the same drone with the filter closed and open, quiet and loud
+out.timbre = {
+  dark_quiet: await page.evaluate(() => window.__measureTimbre(300, 0.25)),
+  bright_quiet: await page.evaluate(() => window.__measureTimbre(5000, 0.25)),
+  bright_loud: await page.evaluate(() => window.__measureTimbre(5000, 1)),
+};
 await browser.close();
 if (errors.length) {
   console.error(errors.join("\n"));

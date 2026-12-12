@@ -54,7 +54,27 @@ async function measureAction(patch: ActionPatch): Promise<{ peak: number; durati
   return { peak, duration_s: dur, zero_cross_hz: dur > 0 ? crossings / 2 / dur : 0, first_ms: first < 0 ? -1 : (first / sr) * 1000 };
 }
 
-const w = window as unknown as { __measure: typeof measure; __measureAction: typeof measureAction };
+/** A drone at full proximity gain with the given limb timbre: how loud, and how bright (the share of
+ * high-frequency energy: the size of sample-to-sample changes against the size of the signal). */
+async function measureTimbre(cutoffHz: number, loudness: number): Promise<{ rms: number; brightness: number }> {
+  const sr = 44100;
+  const buf = await Tone.Offline(() => {
+    const voice = new ToneVoice(220);
+    voice.setTimbre(cutoffHz, loudness);
+    voice.setGain(1);
+  }, 1.5, 1, sr);
+  const x = buf.getChannelData(0).slice(Math.floor(sr * 0.8)); // after the ramps have settled
+  let sum = 0;
+  let diff = 0;
+  for (let i = 0; i < x.length; i++) {
+    sum += x[i] * x[i];
+    if (i > 0) diff += (x[i] - x[i - 1]) ** 2;
+  }
+  return { rms: Math.sqrt(sum / x.length), brightness: Math.sqrt(diff / sum) };
+}
+
+const w = window as unknown as { __measure: typeof measure; __measureAction: typeof measureAction; __measureTimbre: typeof measureTimbre };
+w.__measureTimbre = measureTimbre;
 w.__measure = measure;
 w.__measureAction = measureAction;
 document.title = "ready";

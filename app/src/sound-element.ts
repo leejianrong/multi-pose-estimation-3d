@@ -3,10 +3,12 @@
  * Listens to fusion directly: one tone per sculpture, panned by its x, loud when a person is
  * close; each detected gesture (fusion's /gestures stream) also plays its own sound on the sculpture
  * nearest the person. Props: config (room.json), objects (sculpture specs), speakers (the design's speakers: each
- * tone is spread over them by distance), host. Click once to unlock audio.
+ * tone is spread over them by distance), host. The person nearest a sculpture also shapes its tone: a
+ * higher hand opens the filter, faster limbs are louder. Click once to unlock audio.
  */
 import { ActionSounder, type GestureEvent } from "./action-sound";
 import { ToneActionVoice } from "./action-voice";
+import { LimbMixer } from "./limb-map";
 import { buildSculpture, type ObjectSpec } from "./objects";
 import { distanceToPolygon, pelvisXY } from "./proximity";
 import { PENTATONIC_HZ, ProximityMixer, SpeakerBus, ToneVoice, startOnGesture } from "./sound";
@@ -53,17 +55,14 @@ export default class Sound extends HTMLElement {
     const cfg = this.#cfg;
     const sculptures = this.#specs.map(buildSculpture);
     const bus = new SpeakerBus();
+    const voices = sculptures.map((_, i) => new ToneVoice(PENTATONIC_HZ[i % PENTATONIC_HZ.length], bus));
     const mixer = new ProximityMixer(
-      sculptures.map((o, i) => ({
-        id: o.spec.id,
-        x: o.spec.position[0],
-        y: o.spec.position[1],
-        voice: new ToneVoice(PENTATONIC_HZ[i % PENTATONIC_HZ.length], bus),
-      })),
+      sculptures.map((o, i) => ({ id: o.spec.id, x: o.spec.position[0], y: o.spec.position[1], voice: voices[i] })),
       cfg.size[0] / 2,
       { speakers: this.#speakers, law: cfg.audio },
     );
     this.#mixer = mixer;
+    const limbs = new LimbMixer(cfg.limb_mapping, sculptures.map((o, i) => ({ id: o.spec.id, footprint: o.footprint, voice: voices[i] })));
     startOnGesture();
     const sounder = new ActionSounder(
       cfg.action_sounds,
@@ -82,6 +81,7 @@ export default class Sound extends HTMLElement {
       ws.onmessage = (e) => {
         const m = JSON.parse(e.data as string) as Skeleton3D;
         sounder.onSkeleton(m);
+        limbs.update(m);
         const nearest: Record<string, number> = {};
         for (const person of m.people) {
           const pelvis = pelvisXY(person.joints);

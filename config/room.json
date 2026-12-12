@@ -231,5 +231,15 @@
       "gain": 0.45
     }
   },
-  "action_sound_latency_ms": 150
+  "action_sound_latency_ms": 150,
+  "limb_mapping": {
+    "hand_z_low_m": 0.8,
+    "hand_z_high_m": 1.9,
+    "cutoff_min_hz": 300,
+    "cutoff_max_hz": 5000,
+    "speed_full_mps": 2.0,
+    "loudness_floor": 0.25,
+    "smooth_s": 0.25,
+    "forget_s": 1.0
+  }
 }
