@@ -11,7 +11,9 @@ import { Streamer } from "./streamer";
 import { buildSculpture, type ObjectSpec } from "./objects";
 import { mpjpe } from "./metrics";
 import { resolveLevel, type RenderConfig } from "./render";
+import { frameLabel } from "./labels";
 import { PuppetDriver } from "./puppet-driver";
+import { sendLabel } from "./puppet-bus";
 import { Sim } from "./sim";
 import { ProximityMixer, pulseIntensity } from "./sound-mix";
 import { distanceToPolygon, pelvisXY } from "./proximity";
@@ -160,6 +162,7 @@ export default class Feeder extends HTMLElement {
       busy = true;
       const t = frameId / this.#fps; // sim clock: deterministic regardless of wall pacing
       puppet.tick();
+      sendLabel({ frame: frameId, t, activity: frameLabel(puppet.last).activity });
       if (!puppet.enabled) sim.update(t);
       gtByFrame.set(frameId, sim.groundTruth());
       gtByFrame.delete(frameId - 300);

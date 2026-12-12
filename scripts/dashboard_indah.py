@@ -67,6 +67,7 @@ MODULE_NAMES = (
     "designer",
     "mixpreview",
     "puppet",
+    "timeline",
     "reload",
 )
 MODULES = {name: ROOT / "app" / f"dist-{name}" / f"{name}.js" for name in MODULE_NAMES}
@@ -318,6 +319,7 @@ def build_live(
                     fps=10,
                 ),
                 indah.custom("posesim-puppet"),
+                indah.custom("posesim-timeline", config=ctx.room, host=HOST),
                 indah.custom(
                     "posesim-sound",
                     config=ctx.room,

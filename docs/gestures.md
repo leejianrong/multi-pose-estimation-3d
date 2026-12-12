@@ -91,3 +91,13 @@ Both are smoothed with a one-pole filter (0.25 s) before they reach the sound, a
 Mixing with the gesture sounds needs nothing extra: the gesture patches (MP3D-50) go straight to the output through their own synths, so a wave plays over a drone that is already brightening with the raised hand.
 
 Checked on real audio in `tests/integration/test_audio_graph.py` (offline Tone.js render): the open filter is about four times brighter than the closed one, and full loudness is four times the rms of the floor. Not yet heard by ear.
+
+## Gesture timeline (MP3D-52)
+
+`<posesim-timeline>` (in the dashboard's simulation card, next to the puppet controls) shows what the figure was doing against what the detectors said, live:
+
+![Timeline: crouch, wave and arms up detected; a punch and a jump missed; a sit detected that never happened](img/gesture-timeline.png)
+
+One row per gesture over the last 60 s. A grey bar is the sim's own label window for that gesture (the feeder sends the figure's activity for every frame on `posesim:label`, on the same sim clock as fusion's events). A detection from fusion's `/gestures` is a tick: green if it fell inside a window of its gesture (a hit), red if there was no label for it (a false detection). A bar with a red outline is a gesture that was labelled and never detected (a missed one). The log under the chart repeats this in words: the counts, then the last eight verdicts with the detection lag.
+
+The matching is the one in `posesim.gesture_scoring`, with the same limits (`match` in `config/gestures.json`): a detection counts from 0.2 s before a label window starts to 1 s after it ends, each window once, and a miss is declared only after that grace has passed, so a movement still in progress is not shown as missed. The labels exist only with the puppet on (the scripted walker only walks), so with it off the log says so. The picture above was drawn from made-up events to check the rendering; `app/src/gesture-timeline.test.ts` covers the matching.
