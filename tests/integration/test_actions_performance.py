@@ -66,7 +66,7 @@ def runs(labels: dict) -> list[tuple[str, int]]:
 
 
 def test_every_action_plays_in_turn_and_returns_to_idle(report):
-    played = [a for a, _ in runs(report["labels_by_frame"]) if a != "idle"]
+    played = [a for a, _ in runs(report["labels_by_frame"]) if a not in ("idle", "walk")]
     assert played == ACTIONS
 
 

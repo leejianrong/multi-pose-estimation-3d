@@ -7,59 +7,73 @@
  ],
  "start": [
   0,
-  0.9,
+  -1.5,
   1.5708
  ],
- "frames": 301,
+ "frames": 321,
  "events": [
   {
    "frame": 0,
    "azimuth": 1.5708
   },
   {
-   "frame": 10,
+   "frame": 0,
+   "keys": [
+    1,
+    0
+   ]
+  },
+  {
+   "frame": 20,
+   "keys": [
+    0,
+    0
+   ]
+  },
+  {
+   "frame": 30,
    "cmd": {
     "type": "action",
     "name": "crouch"
    }
   },
   {
-   "frame": 50,
+   "frame": 70,
    "cmd": {
     "type": "action",
     "name": "sit"
    }
   },
   {
-   "frame": 100,
+   "frame": 120,
    "cmd": {
     "type": "action",
     "name": "arms_up"
    }
   },
   {
-   "frame": 140,
+   "frame": 160,
    "cmd": {
     "type": "action",
     "name": "wave"
    }
   },
   {
-   "frame": 180,
+   "frame": 200,
    "cmd": {
     "type": "action",
     "name": "dance"
    }
   },
   {
-   "frame": 240,
+   "frame": 260,
    "cmd": {
     "type": "action",
     "name": "punch"
    }
   },
   {
-   "frame": 259,
+   "frame": 279,
    "cmd": {
     "type": "action",
     "name": "jump"
