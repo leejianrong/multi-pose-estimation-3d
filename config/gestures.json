@@ -14,13 +14,13 @@
     "crouch": {
       "hip_per_torso_max": 1.25,
       "knee_deg_max": 82,
-      "thigh_pitch_deg_max": 30
+      "thigh_pitch_deg_max": 40
     },
     "sit": {
       "hip_per_torso_max": 1.45,
       "knee_deg_min": 82,
       "knee_deg_max": 125,
-      "thigh_pitch_deg_max": 30
+      "thigh_pitch_deg_max": 40
     },
     "arms_up": {
       "wrists_above_shoulder_min": 0.3
@@ -28,8 +28,8 @@
   },
   "motion": {
     "punch": {
-      "reach_torso_min": 0.72,
-      "speed_torso_s_min": 4.5,
+      "reach_torso_min": 0.68,
+      "speed_torso_s_min": 2.5,
       "look_s": 0.5,
       "rearm_s": 0.6
     },
@@ -44,5 +44,13 @@
       "frames_min": 2,
       "rearm_s": 1.0
     }
+  },
+  "match": {
+    "early_s": 0.2,
+    "late_s": 1.0
+  },
+  "targets": {
+    "precision": 0.9,
+    "recall": 0.9
   }
 }

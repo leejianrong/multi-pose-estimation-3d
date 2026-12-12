@@ -29,7 +29,7 @@ def test_a_performance_is_consistent(path):
     for e in p["events"]:
         if "cmd" in e:
             c = e["cmd"]
-            assert c["type"] in {"action", "limb", "walkTo"}
+            assert c["type"] in {"action", "limb", "walkTo", "face"}
             if c["type"] == "action":
                 assert c["name"] in ACTIONS
             if c["type"] == "limb":
