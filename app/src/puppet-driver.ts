@@ -1,6 +1,6 @@
 import { PerformancePlayer, PerformanceRecorder, type Performance } from "./performance";
 import type { PuppetInput } from "./puppet";
-import { PUPPET_CMD, PERFORMANCE_EVENT, sendFrame, setPuppetOn, viewAzimuth, type PuppetCmd } from "./puppet-bus";
+import { PUPPET_CMD, PERFORMANCE_EVENT, sendFrame, setPuppetOn, viewAzimuth, type PuppetCmd, type PuppetFrame } from "./puppet-bus";
 import { PuppetSession } from "./puppet-session";
 import type { Sim } from "./sim";
 import { planTour, type TourObject } from "./tour";
@@ -136,10 +136,15 @@ export class PuppetDriver {
   }
 
   /** One simulated frame (call before capturing the cameras). */
+  /** The latest frame sent, for the label of the frame being captured. */
+  last: PuppetFrame | null = null;
+
   tick(): void {
+    this.last = null;
     if (this.player) {
       const frame = this.player.step(this.playFrame++);
       if (this.playFrame >= this.player.frames) this.player = null; // finished: stays where it ended
+      this.last = frame ?? null;
       if (frame) sendFrame(frame);
       return;
     }
@@ -148,6 +153,7 @@ export class PuppetDriver {
     this.recorder?.input(this.recordedFrames, input, azimuth);
     const frame = this.session.tick(input, azimuth);
     if (this.recorder && this.enabled) this.recordedFrames++;
+    this.last = frame ?? null;
     if (frame) sendFrame(frame);
   }
 }
