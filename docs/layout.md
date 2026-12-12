@@ -93,3 +93,12 @@ The picture is after the right speaker was dragged into the room: the bars chang
 Checked on real audio, not just on the arithmetic: `tests/integration/test_audio_graph.py` (via `app/scripts/audio_check.mjs` and `app/audio-check.html`) renders the Tone.js graph offline in headless Chromium and measures the left and right output. A sculpture near the left speaker comes out mostly left (0.21 against 0.03), near the right speaker mostly right, midway balanced, and moving the right speaker to the left side raises the right output about four times. The pure maths is in `app/src/spatial-mix.test.ts`. What I could not do is listen: this machine has no audio output, so nobody has heard it yet.
 
 Not done: hardware audio output (out of scope for the card), per-speaker delay or level calibration, and a binaural preview.
+
+## Design library (MP3D-37)
+
+The **Design library** card lists every file in `designs/` with its name and counts, and a top-down thumbnail (room, objects at their yaw, cameras as blue dots, speakers as squares: green left, orange right). **Open** loads one into the editor; **Duplicate** and **Rename** use the name in the "Design name" box below; **Delete** asks first in a dialog. Saving adds the design to the list at once.
+
+- The library is just the folder, so it persists across restarts and shows designs you add by hand. A file that does not parse is listed as broken rather than hiding the rest.
+- `default` is built in: it can be duplicated but not renamed or deleted, because tests and the demo start from it. Names that clash with an existing design are refused, so nothing is overwritten silently.
+- Names are checked and a stem cannot contain a path, so the library cannot reach outside `designs/`. Logic and tests: `python/posesim/design_library.py`, `tests/unit/test_design_library.py`.
+- Not done: the thumbnail is drawn at the size of its container, so it is larger than it needs to be.
