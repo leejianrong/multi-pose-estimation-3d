@@ -73,6 +73,7 @@ export interface RoomConfig {
   audio: { rolloff: number; min_distance_m: number; source_height_m: number };
   action_sounds: Record<string, import("./action-sound").ActionPatch>;
   action_sound_latency_ms: number;
+  limb_mapping: import("./limb-map").LimbMapping;
 }
 
 export type Joint3 = [number, number, number];

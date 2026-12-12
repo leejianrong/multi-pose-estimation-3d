@@ -6,6 +6,8 @@ import type { LayoutSpeaker } from "./types";
 export interface Voice {
   setGain(g: number): void; // 0..1
   setPan(p: number): void; // -1 left .. 1 right
+  /** Limb mapping (MP3D-51): a lowpass cutoff in Hz and a loudness factor 0..1 on top of the proximity gain. */
+  setTimbre?(cutoffHz: number, loudness: number): void;
   /** Gain per speaker, for voices that feed each speaker separately (called when speakers or positions change). */
   setSpeakerGains?(gains: number[]): void;
   /** The speaker set changed: rewire to one output per speaker. */

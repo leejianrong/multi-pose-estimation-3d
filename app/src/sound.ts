@@ -18,6 +18,8 @@ export class SpeakerBus {
  */
 export class ToneVoice implements Voice {
   private gain = new Tone.Gain(0);
+  private limb = new Tone.Gain(1); // loudness from limb speed (MP3D-51), on top of the proximity gain
+  private filter = new Tone.Filter(5000, "lowpass"); // brightness from hand height
   private panner = new Tone.Panner(0);
   private feeds: Tone.Gain[] = [];
   private osc: Tone.Oscillator;
@@ -26,19 +28,26 @@ export class ToneVoice implements Voice {
     freq: number,
     private bus?: SpeakerBus,
   ) {
-    this.osc = new Tone.Oscillator(freq, "sine");
-    this.osc.connect(this.gain);
+    this.osc = new Tone.Oscillator(freq, "sawtooth"); // rich enough that the filter is audible
+    this.osc.chain(this.filter, this.limb, this.gain);
     if (!bus) this.gain.chain(this.panner, Tone.getDestination());
     this.osc.start();
   }
 
   setGain(g: number): void {
-    this.gain.gain.rampTo(g * 0.3, 0.1); // 0.3 headroom for three voices
+    this.gain.gain.rampTo(g * 0.4, 0.1); // headroom for three voices
+  }
+
+  setTimbre(cutoffHz: number, loudness: number): void {
+    this.filter.frequency.rampTo(cutoffHz, 0.1);
+    this.limb.gain.rampTo(loudness, 0.1);
   }
 
   dispose(): void {
     this.osc.stop();
     this.osc.dispose();
+    this.filter.dispose();
+    this.limb.dispose();
     for (const f of this.feeds) f.dispose();
     this.gain.dispose();
     this.panner.dispose();

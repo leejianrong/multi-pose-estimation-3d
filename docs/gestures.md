@@ -76,3 +76,18 @@ Fusion runs the `GestureDetector` on every skeleton it publishes and sends the `
 **Distinct**: `tests/integration/test_audio_graph.py` renders each patch alone through Tone.js offline in Chromium and requires every pair to differ by 25% or more in length or in pitch (zero-crossing rate), and each to be audible. The rendered numbers: crouch 0.36 s, sit 1.6 s, arms up 1.4 s, wave 0.9 s, punch 0.08 s noise, jump 0.3 s. That is a measurable stand-in; nobody has listened to them (no audio device here), so tune by ear on real speakers.
 
 **Latency**: the sound is requested in the same tick the event arrives (`lastLatencyMs`, tested against `action_sound_latency_ms` = 150 in the config); Tone then adds its 0.1 s look-ahead, and the offline render starts sound within 3 ms of the request. So the sound follows the event by about 0.1 s, plus the websocket hop on localhost. On top of that is the detector's own delay, 0.3 to 1.2 s from the start of the movement (see MP3D-49), which is the larger part of what a person perceives.
+
+## Continuous limb mapping (MP3D-51)
+
+Beside the gesture sounds, the person nearest each sculpture shapes that sculpture's drone as they move (`app/src/limb-map.ts`, thresholds in `config/room.json` `limb_mapping`):
+
+| limb | sound | mapping |
+| --- | --- | --- |
+| height of the higher wrist | brightness: lowpass cutoff on the drone | 300 Hz at 0.8 m or below to 5 kHz at 1.9 m or above, logarithmic in between |
+| speed of the faster wrist | loudness, on top of the proximity gain | 0.25 for a still limb up to 1.0 at 2 m/s |
+
+Both are smoothed with a one-pole filter (0.25 s) before they reach the sound, and Tone ramps the filter and gain over another 0.1 s, so a hand that jumps 0.9 m moves the sound over several frames and never steps or dips back (unit-tested on a step input). A person who has not been seen for 1 s is forgotten, and a sculpture with nobody near goes back to the dark, quiet rest values. The drone is now a sawtooth, so the filter is audible; a sine has nothing for it to remove.
+
+Mixing with the gesture sounds needs nothing extra: the gesture patches (MP3D-50) go straight to the output through their own synths, so a wave plays over a drone that is already brightening with the raised hand.
+
+Checked on real audio in `tests/integration/test_audio_graph.py` (offline Tone.js render): the open filter is about four times brighter than the closed one, and full loudness is four times the rms of the floor. Not yet heard by ear.

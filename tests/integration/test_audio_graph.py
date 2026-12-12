@@ -95,3 +95,16 @@ def test_the_six_action_sounds_differ_in_length_or_pitch(measured):
                 1.0, min(da["zero_cross_hz"], db["zero_cross_hz"])
             )
             assert long_ratio > 1.25 or pitch_ratio > 1.25, (a, b, da, db)
+
+
+# --- limb mapping (MP3D-51): the timbre controls really change the audio -------------------------
+
+
+def test_a_higher_hand_makes_the_drone_brighter(measured):
+    t = measured["timbre"]
+    assert t["bright_quiet"]["brightness"] > 1.5 * t["dark_quiet"]["brightness"]
+
+
+def test_faster_limbs_make_the_drone_louder(measured):
+    t = measured["timbre"]
+    assert t["bright_loud"]["rms"] > 2 * t["bright_quiet"]["rms"]
