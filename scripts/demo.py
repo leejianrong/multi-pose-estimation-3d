@@ -55,8 +55,10 @@ def main() -> int:
         spawn(["uv", "run", "--with", "indah", "python", "scripts/dashboard_indah.py"], "indah")
         print("Starting (the first run downloads the pose models)...", flush=True)
         wait_port(DASH_PORT, 420)  # the app opens its port once the nodes and fusion are ready
-        print(f"\nReady: open http://localhost:{DASH_PORT}/ in Chrome, click once for sound.")
-        print("Ctrl-C to stop.\n")
+        print(
+            f"\nReady: open http://localhost:{DASH_PORT}/ in Chrome, click for sound.", flush=True
+        )
+        print("Ctrl-C to stop.\n", flush=True)
         while all(p.poll() is None for p in procs):
             time.sleep(1)
         print(f"A service exited early; see the logs in {log_dir}", file=sys.stderr)
