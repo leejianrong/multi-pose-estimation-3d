@@ -5,6 +5,8 @@
  *   posesim:puppet      feeder -> room view   where the figure is after each simulated frame
  *   window.__posesimView                      the room view's camera heading, for camera-relative keys
  */
+import type { V3 } from "./limb-ik";
+import type { LimbName, ManualGoals } from "./limb-goals";
 import type { PuppetState } from "./puppet";
 
 /** An action in progress: its name and how long it has been running (sim seconds). */
@@ -22,12 +24,14 @@ export interface PuppetFrame {
   dt: number;
   action: ActiveAction | null;
   target: [number, number] | null;
+  limbs: ManualGoals; // limbs posed by hand
 }
 
 export type PuppetCmd =
   | { type: "enable"; on: boolean }
   | { type: "walkTo"; x: number; y: number }
-  | { type: "action"; name: string };
+  | { type: "action"; name: string }
+  | { type: "limb"; limb: LimbName; goal: V3 | null }; // pose a limb by hand; null releases it
 
 export function sendCmd(cmd: PuppetCmd): void {
   window.dispatchEvent(new CustomEvent(PUPPET_CMD, { detail: cmd }));

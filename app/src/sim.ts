@@ -6,9 +6,10 @@ import type { NamedCondition, NamedLevel } from "./render";
 import type { SculptureObject } from "./objects";
 import type { Pt } from "./proximity";
 import { solveTwoBone, type V3 } from "./limb-ik";
+import { LIMBS, limbGoals, type LimbGoals, type LimbName, type ManualGoals } from "./limb-goals";
 import type { ActiveAction } from "./puppet-bus";
 import type { PuppetState } from "./puppet";
-import type { ActionSpec, GtSkeleton, RoomConfig, SurfaceTextures } from "./types";
+import type { GtSkeleton, RoomConfig, SurfaceTextures } from "./types";
 
 THREE.Object3D.DEFAULT_UP.set(0, 0, 1); // room frame: Z up, +Y front
 
@@ -268,10 +269,11 @@ export class Sim {
 
   /**
    * Put the figure where the puppet is and advance its animation by `dt`. `action` is the action
-   * in progress, if any: a clip is blended in (restarted at age 0), arms are posed by IK.
+   * in progress, if any: a clip is blended in (restarted at age 0), arms are posed by IK. `manual`
+   * are limb goals set by hand; they win over the action's.
    * Deterministic: the same states and dts give the same frames.
    */
-  updatePuppet(p: PuppetState, dt: number, action: ActiveAction | null = null): void {
+  updatePuppet(p: PuppetState, dt: number, action: ActiveAction | null = null, manual: ManualGoals = {}): void {
     this.puppetMode = true;
     const cfg = this.cfg.avatar;
     const spec = action ? cfg.puppet.actions[action.name] : undefined;
@@ -290,65 +292,50 @@ export class Sim {
     this.avatar.rotation.z = p.heading + this.yawOffset;
     this.avatarShadow?.position.set(p.x, p.y, 0.004);
     this.avatar.updateMatrixWorld(true);
-    this.poseArms(spec ?? null, action?.age ?? 0, p.heading, rate);
+    this.poseLimbs(limbGoals(spec ?? null, action?.age ?? 0, manual), p.heading, rate);
   }
 
-  private armWeight = { left: 0, right: 0 };
-  private armSpec: ActionSpec | null = null;
-  private armAge = 0;
+  private limbWeight: Record<LimbName, number> = { left_hand: 0, right_hand: 0, left_foot: 0, right_foot: 0 };
+  private limbLast: LimbGoals = {};
 
-  /** Pose the arms an action asks for by IK, fading in and out; the animation drives the rest. */
-  private poseArms(spec: ActionSpec | null, age: number, heading: number, rate: number): void {
-    if (spec?.arms) {
-      this.armSpec = spec;
-      this.armAge = age;
+  /** Pose the limbs that have goals by IK, fading each in and out; the animation drives the rest. */
+  private poseLimbs(goals: LimbGoals, heading: number, rate: number): void {
+    for (const limb of Object.keys(LIMBS) as LimbName[]) {
+      const g = goals[limb];
+      if (g) this.limbLast[limb] = g;
+      const w = this.limbWeight[limb];
+      this.limbWeight[limb] = w + Math.max(-rate, Math.min(rate, (g ? 1 : 0) - w));
+      const last = this.limbLast[limb];
+      if (this.limbWeight[limb] > 0 && last) this.reach(limb, last, heading, this.limbWeight[limb]);
+      else delete this.limbLast[limb];
     }
-    const active = this.armSpec;
-    if (!active) return;
-    let any = false;
-    for (const side of ["left", "right"] as const) {
-      const goal = spec?.arms?.[side] ? 1 : 0;
-      const w = this.armWeight[side];
-      this.armWeight[side] = w + Math.max(-rate, Math.min(rate, goal - w));
-      if (this.armWeight[side] > 0) {
-        any = true;
-        this.reach(side, active, this.armAge, heading, this.armWeight[side]);
-      }
-    }
-    if (!any) this.armSpec = null;
   }
 
-  /** Move one arm toward the action's hand position by weight `w` (0 = as animated). */
-  private reach(side: "left" | "right", spec: ActionSpec, age: number, heading: number, w: number): void {
+  /** Move one limb toward its goal by weight `w` (0 = as animated). */
+  private reach(limb: LimbName, goal: V3, heading: number, w: number): void {
+    const { side, leg } = LIMBS[limb];
     const idx = (side === "left") !== this.swapSides ? 0 : 1;
-    const upper = this.nodes[BONES.shoulder[idx]];
-    const lower = this.nodes[BONES.elbow[idx]];
-    const hand = this.nodes[BONES.wrist[idx]];
-    const goal = spec.arms?.[side];
-    if (!goal) return;
+    const upper = this.nodes[(leg ? BONES.hip : BONES.shoulder)[idx]];
+    const lower = this.nodes[(leg ? BONES.knee : BONES.elbow)[idx]];
+    const end = this.nodes[(leg ? BONES.ankle : BONES.wrist)[idx]];
     const S = upper.getWorldPosition(new THREE.Vector3());
     const E0 = lower.getWorldPosition(new THREE.Vector3());
-    const W0 = hand.getWorldPosition(new THREE.Vector3());
+    const W0 = end.getWorldPosition(new THREE.Vector3());
     const l1 = S.distanceTo(E0);
     const l2 = E0.distanceTo(W0);
     const fwd = new THREE.Vector3(Math.cos(heading), Math.sin(heading), 0);
     const right = new THREE.Vector3(Math.sin(heading), -Math.cos(heading), 0);
-    const wig = spec.wiggle?.[side] ?? [0, 0, 0];
-    const osc = Math.sin(2 * Math.PI * (spec.hz ?? 1) * age);
-    const f = goal[0] + wig[0] * osc;
-    const r = goal[1] + wig[1] * osc;
-    const u = goal[2] + wig[2] * osc;
     const L = l1 + l2;
-    const want = S.clone().addScaledVector(fwd, f * L).addScaledVector(right, r * L).add(new THREE.Vector3(0, 0, u * L));
+    const want = S.clone().addScaledVector(fwd, goal[0] * L).addScaledVector(right, goal[1] * L).add(new THREE.Vector3(0, 0, goal[2] * L));
     const T = W0.clone().lerp(want, w);
-    const out = (side === "left" ? -1 : 1) * 0.7; // the elbow points down and outward
-    const pole = new THREE.Vector3(0, 0, -1).addScaledVector(right, out);
+    const out = (side === "left" ? -1 : 1) * 0.5;
+    // arms bend down and outward; legs bend forward (knees), a little outward
+    const pole = leg ? fwd.clone().addScaledVector(right, out * 0.4) : new THREE.Vector3(0, 0, -1).addScaledVector(right, out * 1.4);
     const E = new THREE.Vector3(...solveTwoBone(S.toArray() as V3, T.toArray() as V3, l1, l2, pole.toArray() as V3));
     this.aim(upper, S, E0, E);
     const E1 = lower.getWorldPosition(new THREE.Vector3());
-    const W1 = hand.getWorldPosition(new THREE.Vector3());
-    const reach = T.clone().sub(E1);
-    const endGoal = E1.clone().addScaledVector(reach.normalize(), l2);
+    const W1 = end.getWorldPosition(new THREE.Vector3());
+    const endGoal = E1.clone().addScaledVector(T.clone().sub(E1).normalize(), l2);
     this.aim(lower, E1, W1, endGoal);
   }
 

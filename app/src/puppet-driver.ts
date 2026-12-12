@@ -1,4 +1,5 @@
 import { PUPPET_CMD, sendFrame, setPuppetOn, viewAzimuth, type ActiveAction, type PuppetCmd } from "./puppet-bus";
+import type { ManualGoals } from "./limb-goals";
 import { Puppet, type PuppetInput } from "./puppet";
 import type { Sim } from "./sim";
 import type { RoomConfig } from "./types";
@@ -29,6 +30,7 @@ export class PuppetDriver {
   readonly puppet: Puppet;
   private down = new Set<string>();
   private wasEnabled = false;
+  private limbs: ManualGoals = {};
   private action: (ActiveAction & { seconds: number }) | null = null;
   private dispose: (() => void)[] = [];
 
@@ -66,10 +68,13 @@ export class PuppetDriver {
       setPuppetOn(c.on);
       this.down.clear();
       this.action = null;
+      this.limbs = {};
       if (!c.on) this.puppet.stop();
     } else if (c.type === "walkTo" && this.enabled) {
       this.action = null;
       this.puppet.walkTo(c.x, c.y);
+    } else if (c.type === "limb" && this.enabled) {
+      this.limbs = { ...this.limbs, [c.limb]: c.goal };
     } else if (c.type === "action" && this.enabled) {
       const seconds = this.sim.actionSeconds(c.name);
       if (seconds > 0) {
@@ -94,7 +99,7 @@ export class PuppetDriver {
     if (!this.enabled) {
       if (this.wasEnabled) {
         this.sim.clearPuppet();
-        sendFrame({ enabled: false, state: this.puppet.state, dt, action: null, target: null });
+        sendFrame({ enabled: false, state: this.puppet.state, dt, action: null, target: null, limbs: {} });
       }
       this.wasEnabled = false;
       return;
@@ -105,8 +110,8 @@ export class PuppetDriver {
     if (this.action && (input.forward || input.right)) this.action = null; // walking ends an action
     this.puppet.step(dt, this.action ? { forward: 0, right: 0 } : input, viewAzimuth(), [w, d]);
     const current = this.action && { name: this.action.name, age: this.action.age };
-    this.sim.updatePuppet(this.puppet.state, dt, current);
-    sendFrame({ enabled: true, state: { ...this.puppet.state }, dt, action: current, target: this.puppet.target });
+    this.sim.updatePuppet(this.puppet.state, dt, current, this.limbs);
+    sendFrame({ enabled: true, state: { ...this.puppet.state }, dt, action: current, target: this.puppet.target, limbs: this.limbs });
     if (this.action) {
       this.action.age += dt;
       if (this.action.age >= this.action.seconds) this.action = null; // back to idle
