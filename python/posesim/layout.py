@@ -20,7 +20,11 @@ Vec3 = tuple[float, float, float]
 
 
 class LayoutError(ValueError):
-    """A layout file that cannot be used, with the reason in words."""
+    """A layout that cannot be used, with the reasons in words (`problems`, one per line)."""
+
+    def __init__(self, message: str, problems: list[str] | None = None) -> None:
+        super().__init__(message)
+        self.problems = problems or [message]
 
 
 class _Strict(BaseModel):
@@ -135,13 +139,25 @@ class Layout(_Strict):
         return self
 
 
-def _describe(path: Path, err: ValidationError) -> str:
+def _problems(err: ValidationError) -> list[str]:
     lines = []
     for e in err.errors():
         where = ".".join(str(p) for p in e["loc"])
         msg = e["msg"].removeprefix("Value error, ")
         lines.append(f"{where}: {msg}" if where else msg)
-    return f"{path}: invalid layout:\n  " + "\n  ".join(lines)
+    return lines
+
+
+def validate(data: Any) -> Layout:
+    """Check layout data (already parsed from JSON); raises LayoutError listing every problem."""
+    version = data.get("version") if isinstance(data, dict) else None
+    if version != LAYOUT_VERSION:
+        raise LayoutError(f"version {version}, expected {LAYOUT_VERSION}")
+    try:
+        return Layout.model_validate(data)
+    except ValidationError as e:
+        problems = _problems(e)
+        raise LayoutError("invalid layout:\n  " + "\n  ".join(problems), problems) from None
 
 
 def load(path: Path | str) -> Layout:
@@ -154,13 +170,10 @@ def load(path: Path | str) -> Layout:
         data = json.loads(text)
     except json.JSONDecodeError as e:
         raise LayoutError(f"{path}: not valid JSON ({e})") from None
-    version = data.get("version") if isinstance(data, dict) else None
-    if version != LAYOUT_VERSION:
-        raise LayoutError(f"{path}: version {version}, expected {LAYOUT_VERSION}")
     try:
-        return Layout.model_validate(data)
-    except ValidationError as e:
-        raise LayoutError(_describe(path, e)) from None
+        return validate(data)
+    except LayoutError as e:
+        raise LayoutError(f"{path}: {e}", e.problems) from None
 
 
 def save(layout: Layout, path: Path | str) -> None:

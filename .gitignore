@@ -17,5 +17,4 @@ runs/
 models/
 assets/_cache/
 .DS_Store
-app/dist-room/
-app/dist-feeder/
+app/dist-*/

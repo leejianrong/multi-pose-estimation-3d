@@ -27,3 +27,17 @@ Whether the cameras actually cover the floor is a separate check (MP3D-32).
 `coverage(layout)` counts, for every 0.25 m floor cell, the cameras that see a standing person there: feet, hips and shoulders must all project inside the image (10 px margin) and in front of the camera. A cell is covered with 2 or more cameras, the minimum to triangulate. The report gives the uncovered area, a bounding box of the blind cells and a per-cell count map; `region=(x0, y0, x1, y1)` limits the check to where people are expected. Sculpture occlusion is not modelled, so this is a best case.
 
 **Finding for the default rig:** all three cameras aim at the room centre, so only 38% of the 8 x 6 m floor has two or more cameras (the ±1.5 m box where the avatar walks is fully covered). People near the walls are not triangulated. The setup editor should show this map and warn; whether a design with blind areas may go live is MP3D-38's call.
+
+## Setup screen (MP3D-33)
+
+`make design` builds the editor module and runs `scripts/setup_indah.py`, an indah page with the `<posesim-editor>` element (`app/src/editor-element.ts`).
+
+![Setup editor](img/setup-editor.png)
+
+Top-down, front (+Y) at the top. Drag cameras, objects and speakers; drag a camera's white dot to aim it; click an element for numeric fields; the room size has its own fields; `+ camera`, `+ object`, `+ speaker` and Delete add and remove (a design keeps at least 2 cameras). The floor is coloured by camera coverage: green is 2 or more cameras, orange 1, red none, recomputed after every edit.
+
+![After editing](img/setup-editor-edited.png)
+
+Edits cannot leave the room: `app/src/layout-edit.ts` clamps every move, resize and typed number (unit-tested), and the browser sends the edited layout as a `change` event. `posesim.design_session.DesignSession` validates it again with the Python schema, keeps the last good layout if it is refused and shows why, recomputes coverage, and saves to `designs/<name>.json`. `default` is reserved for the built-in design.
+
+Not here yet: the 3D preview (MP3D-34), the object designer (MP3D-35), speaker mix (MP3D-36), the design list (MP3D-37) and going live (MP3D-38). Objects are placed with the sculpture parameters they already have; their shape is not editable yet.
