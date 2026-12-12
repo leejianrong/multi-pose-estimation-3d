@@ -41,3 +41,13 @@ Top-down, front (+Y) at the top. Drag cameras, objects and speakers; drag a came
 Edits cannot leave the room: `app/src/layout-edit.ts` clamps every move, resize and typed number (unit-tested), and the browser sends the edited layout as a `change` event. `posesim.design_session.DesignSession` validates it again with the Python schema, keeps the last good layout if it is refused and shows why, recomputes coverage, and saves to `designs/<name>.json`. `default` is reserved for the built-in design.
 
 Not here yet: the 3D preview (MP3D-34), the object designer (MP3D-35), speaker mix (MP3D-36), the design list (MP3D-37) and going live (MP3D-38). Objects are placed with the sculpture parameters they already have; their shape is not editable yet.
+
+## 3D preview (MP3D-34)
+
+Below the editor, `<posesim-preview>` (`app/src/preview-element.ts`) shows the design as the sim will render it: the lit room, sculptures, an avatar for scale, speakers (cones, green left and orange right) and each camera's frustum, ending at its aim point. Under it are small thumbnails of what each camera sees, drawn with the same look-at camera the calibration is made from (`app/src/layout-camera.ts`, tested to give the same pixels). The overlays are on layer 1, so they never appear in a camera image. It follows editor changes; the thumbnails wait 350 ms after the last edit because each costs a render. It rebuilds the room only when the room size changes.
+
+![Preview](img/setup-preview.png)
+
+A rig problem is easy to see here: below, cam0 was dragged to the back-left corner and now looks at a bare wall, which the editor's coverage map also shows (13% covered).
+
+![Edited](img/setup-preview-edited.png)

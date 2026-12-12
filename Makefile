@@ -15,7 +15,7 @@ demo: ## One-page live demo: nodes, fusion and the indah dashboard (open the pri
 	uv run python scripts/demo.py
 
 design: ## Setup screen: design a room (cameras, objects, speakers) and save it
-	cd app && npm run build:editor
+	cd app && npm run build:setup
 	uv run --with indah python scripts/setup_indah.py
 
 lint: ## Ruff, pyright, tsc
