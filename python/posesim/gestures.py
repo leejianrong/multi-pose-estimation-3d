@@ -118,6 +118,100 @@ def arms_up(f: Features, c: Mapping[str, float]) -> bool:
     return _within(f["wrists_above_shoulder"], lo=c["wrists_above_shoulder_min"])
 
 
+Motion = dict[str, Any]
+
+
+def motion_features(joints: Joints, min_conf: float) -> Motion | None:
+    """Wrist positions relative to the same-side shoulder (lateral, forward, up) and the lower
+    ankle's height, all in torso lengths; the body frame comes from the shoulders."""
+    p = {i: _pt(joints, i, min_conf) for i in range(5, 17)}
+    l_sh, r_sh = p[L_SH], p[R_SH]
+    shoulders, hips = _mid(l_sh, r_sh), _mid(p[L_HIP], p[R_HIP])
+    if shoulders is None or hips is None or l_sh is None or r_sh is None:
+        return None
+    torso = float(np.linalg.norm(shoulders - hips))
+    across = l_sh - r_sh  # right to left
+    across[2] = 0.0
+    n = float(np.linalg.norm(across))
+    if torso < 1e-3 or n < 1e-3:
+        return None
+    left = across / n
+    forward = np.array([left[1], -left[0], 0.0])  # facing: left rotated a quarter turn clockwise
+    wrists: dict[str, tuple[float, float, float] | None] = {}
+    for name, w, s_ in (("L", L_WR, L_SH), ("R", R_WR, R_SH)):
+        wp, sp = p[w], p[s_]
+        wrists[name] = (
+            None
+            if wp is None or sp is None
+            else (
+                float((wp - sp) @ left) / torso,
+                float((wp - sp) @ forward) / torso,
+                float(wp[2] - sp[2]) / torso,
+            )
+        )
+    ankles = [p[i] for i in (L_ANK, R_ANK)]
+    ankle = (
+        None
+        if any(a is None for a in ankles)
+        else min(float(a[2]) for a in ankles if a is not None) / torso
+    )
+    return {"wrists": wrists, "ankle_up": ankle}
+
+
+def wave(frames: list[tuple[float, Motion]], c: Mapping[str, float]) -> bool:
+    """A raised hand swinging side to side: up near the shoulder, wide lateral range, reversals."""
+    for side in ("L", "R"):
+        lat = []
+        for _, m in frames:
+            w = m["wrists"][side]
+            if w is None or w[2] < c["wrist_up_torso_min"]:
+                lat = []
+                break
+            lat.append(w[0])
+        if len(lat) < 6 or max(lat) - min(lat) < c["lateral_p2p_torso_min"]:
+            continue
+        steps = [b - a for a, b in zip(lat, lat[1:], strict=False) if abs(b - a) > 0.03]
+        reversals = sum(1 for a, b in zip(steps, steps[1:], strict=False) if a * b < 0)
+        if reversals >= c["reversals_min"]:
+            return True
+    return False
+
+
+def punch(frames: list[tuple[float, Motion]], c: Mapping[str, float]) -> bool:
+    """A hand snapped forward: reaching far in front of the shoulder, and fast on the way."""
+    t_end = frames[-1][0]
+    recent = [(t, m) for t, m in frames if t >= t_end - c["look_s"]]
+    for side in ("L", "R"):
+        series = [(t, m["wrists"][side][1]) for t, m in recent if m["wrists"][side] is not None]
+        if len(series) < 3 or max(r for _, r in series) < c["reach_torso_min"]:
+            continue
+        speeds = [
+            (b - a) / (tb - ta)
+            for (ta, a), (tb, b) in zip(series, series[1:], strict=False)
+            if tb > ta
+        ]
+        if speeds and max(speeds) >= c["speed_torso_s_min"]:
+            return True
+    return False
+
+
+def jump(frames: list[tuple[float, Motion]], c: Mapping[str, float]) -> bool:
+    """Both feet off the floor for a couple of frames."""
+    up = sum(
+        1
+        for _, m in frames
+        if m["ankle_up"] is not None and m["ankle_up"] >= c["ankle_up_torso_min"]
+    )
+    return up >= c["frames_min"]
+
+
+MOTIONS: dict[str, Callable[[list[tuple[float, Motion]], Mapping[str, float]], bool]] = {
+    "wave": wave,
+    "punch": punch,
+    "jump": jump,
+}
+
+
 POSTURES: dict[str, Callable[[Features, Mapping[str, float]], bool]] = {
     "crouch": crouch,
     "sit": sit,
@@ -127,8 +221,9 @@ POSTURES: dict[str, Callable[[Features, Mapping[str, float]], bool]] = {
 
 class _Track:
     def __init__(self) -> None:
-        self.history: deque[tuple[float, Features | None]] = deque()
+        self.history: deque[tuple[float, Features | None, Motion | None]] = deque()
         self.active: set[str] = set()
+        self.disarmed: dict[str, float] = {}  # motion gesture -> when its rule was last true
         self.last_seen = 0.0
 
 
@@ -145,10 +240,17 @@ class GestureDetector:
         for person in skel.people:
             track = self.tracks.setdefault(person.track_id, _Track())
             track.last_seen = skel.t_capture
-            track.history.append((skel.t_capture, posture_features(person.joints, w["min_conf"])))
+            track.history.append(
+                (
+                    skel.t_capture,
+                    posture_features(person.joints, w["min_conf"]),
+                    motion_features(person.joints, w["min_conf"]),
+                )
+            )
             while track.history and track.history[0][0] < skel.t_capture - w["seconds"]:
                 track.history.popleft()
             events += self._postures(person.track_id, track, skel)
+            events += self._motions(person.track_id, track, skel)
         for tid in [
             t for t, tr in self.tracks.items() if skel.t_capture - tr.last_seen > w["forget_s"]
         ]:
@@ -163,7 +265,7 @@ class GestureDetector:
         out = []
         for name, rule in POSTURES.items():
             rules = self.cfg["posture"][name]
-            hits = sum(1 for _, f in track.history if f is not None and rule(f, rules))
+            hits = sum(1 for _, f, _ in track.history if f is not None and rule(f, rules))
             on = hits / len(track.history) >= w["fraction"]
             off = hits / len(track.history) < 1 - w["fraction"]
             if on and name not in track.active:
@@ -172,6 +274,23 @@ class GestureDetector:
             elif off and name in track.active:
                 track.active.discard(name)
                 out.append(self._event(pid, name, "end", skel))
+        return out
+
+    def _motions(self, pid: int, track: _Track, skel: Skeleton3D) -> list[GestureEvent]:
+        """One trigger per gesture, when its rule first holds; it re-arms once the rule has been
+        false for `rearm_s`, so a long wave is one event and a second wave later is another."""
+        frames = [(t, m) for t, _, m in track.history if m is not None]
+        if len(frames) < 3:
+            return []
+        out = []
+        for name, rule in MOTIONS.items():
+            c = self.cfg["motion"][name]
+            if rule(frames, c):
+                if name not in track.disarmed:
+                    out.append(self._event(pid, name, "trigger", skel))
+                track.disarmed[name] = skel.t_capture
+            elif name in track.disarmed and skel.t_capture - track.disarmed[name] >= c["rearm_s"]:
+                del track.disarmed[name]
         return out
 
     @staticmethod

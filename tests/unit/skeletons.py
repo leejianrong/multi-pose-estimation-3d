@@ -76,3 +76,14 @@ def skeleton(
         people=[Person3D(track_id=track, joints=joints)],
         cameras_used=[],
     )
+
+
+def lifted(joints, dz: float):
+    """The same pose `dz` metres off the floor (a jump)."""
+    return [None if j is None else [j[0], j[1], j[2] + dz, j[3]] for j in joints]
+
+
+def arm_swing(forward: float, side: str = "right", **kw):
+    """A standing person with one wrist out in front of the shoulder, at shoulder height."""
+    key = "right_wrist" if side == "right" else "left_wrist"
+    return person(**{key: (forward, -0.1 if side == "right" else 0.1, 0.0), **kw})

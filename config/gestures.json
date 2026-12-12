@@ -25,5 +25,24 @@
     "arms_up": {
       "wrists_above_shoulder_min": 0.3
     }
+  },
+  "motion": {
+    "punch": {
+      "reach_torso_min": 0.72,
+      "speed_torso_s_min": 4.5,
+      "look_s": 0.5,
+      "rearm_s": 0.6
+    },
+    "wave": {
+      "wrist_up_torso_min": -0.35,
+      "lateral_p2p_torso_min": 0.27,
+      "reversals_min": 3,
+      "rearm_s": 1.0
+    },
+    "jump": {
+      "ankle_up_torso_min": 0.55,
+      "frames_min": 2,
+      "rearm_s": 1.0
+    }
   }
 }
