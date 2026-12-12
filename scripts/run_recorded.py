@@ -22,6 +22,7 @@ from typing import Any
 
 from websockets.asyncio.client import connect
 
+from posesim.labels import windows, write_jsonl
 from posesim.messages import Pose2D, Skeleton3D
 from posesim.player import play
 from posesim.scenario_checks import baseline_for, evaluate, node_capacity_fps, regression_checks
@@ -72,7 +73,9 @@ def render(args: argparse.Namespace, run_dir: Path) -> dict[str, Any]:
     plan = report.pop("performance_plan", None)
     if plan:
         (run_dir / "performance.json").write_text(json.dumps(plan, indent=1))
-    (run_dir / "labels.json").write_text(json.dumps(report.pop("labels_by_frame", {})))
+    labels_by_frame = report.pop("labels_by_frame", {})
+    (run_dir / "labels.json").write_text(json.dumps(labels_by_frame))
+    write_jsonl(run_dir / "labels.jsonl", windows(labels_by_frame, report["fps"]))
     (run_dir / "render.json").write_text(json.dumps(report, indent=2))
     return report
 

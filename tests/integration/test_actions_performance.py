@@ -92,3 +92,13 @@ def test_a_jump_lifts_the_pelvis_off_the_floor(report):
     )
     idle_mean, idle_max = out["pelvis_z"]["idle"]
     assert out["pelvis_z"]["jump"][1] > idle_max + 0.25
+
+
+def test_the_label_windows_start_when_each_action_was_commanded(report):
+    from posesim.labels import windows
+
+    perf = json.loads((ROOT / "performances" / "actions.json").read_text())
+    commanded = {e["cmd"]["name"]: e["frame"] for e in perf["events"] if "cmd" in e}
+    started = {w["activity"]: w["start_frame"] for w in windows(report["labels_by_frame"], 10)}
+    for name in ACTIONS:
+        assert started[name] == commanded[name], name
