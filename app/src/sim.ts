@@ -6,6 +6,7 @@ import type { NamedCondition, NamedLevel } from "./render";
 import type { SculptureObject } from "./objects";
 import type { Pt } from "./proximity";
 import { solveTwoBone, type V3 } from "./limb-ik";
+import { actionSeconds, liftAt, segmentAt } from "./action-timeline";
 import { LIMBS, limbGoals, type LimbGoals, type LimbName, type ManualGoals } from "./limb-goals";
 import type { ActiveAction } from "./puppet-bus";
 import type { PuppetState } from "./puppet";
@@ -199,7 +200,10 @@ export class Sim {
     // The clips the controlled figure blends between; all run, and weights pick which is visible.
     const { clips, actions } = this.cfg.avatar.puppet;
     const wanted: Record<string, string> = { ...clips };
-    for (const [name, spec] of Object.entries(actions)) if (spec.clip) wanted[name] = spec.clip;
+    for (const [name, spec] of Object.entries(actions)) {
+      if (spec.clip) wanted[name] = spec.clip;
+      spec.segments?.forEach((g, i) => (wanted[`${name}:${i}`] = g.clip));
+    }
     for (const [name, clipName] of Object.entries(wanted)) {
       const clip = THREE.AnimationClip.findByName(anims.animations, clipName);
       if (!clip) throw new Error(`clip ${clipName} not found in ${animationUrl}`);
@@ -260,12 +264,14 @@ export class Sim {
     return this.puppetMode;
   }
 
-  /** How long an action lasts, in seconds: its configured time, else its clip's own length. */
+  /** How long an action lasts, in seconds: its configured time, its segments, else its clip's own length. */
   actionSeconds(name: string): number {
     const spec = this.cfg.avatar.puppet.actions[name];
     if (!spec) return 0;
-    return spec.seconds ?? this.actions[name]?.getClip().duration ?? 1;
+    return actionSeconds(spec, () => this.actions[name]?.getClip().duration ?? 1);
   }
+
+  private clipKey: string | null = null; // the clip an action last started, to restart it when it changes
 
   /**
    * Put the figure where the puppet is and advance its animation by `dt`. `action` is the action
@@ -277,9 +283,13 @@ export class Sim {
     this.puppetMode = true;
     const cfg = this.cfg.avatar;
     const spec = action ? cfg.puppet.actions[action.name] : undefined;
-    const clipped = spec?.clip && this.actions[action!.name] ? action!.name : null;
+    const seg = spec && action ? segmentAt(spec, action.age) : null;
+    const key = seg ? (spec!.segments ? `${action!.name}:${seg.index}` : action!.name) : null;
+    const clipped = key && this.actions[key] ? key : null;
     const want = clipped ?? (p.speed > 0.05 ? "walk" : "idle");
-    if (clipped && action!.age < dt * 0.5) this.actions[clipped].time = 0; // a fresh press starts the clip over
+    const startedKey = clipped ? `${action!.name}@${seg!.index}` : null;
+    if (clipped && (startedKey !== this.clipKey || action!.age < dt * 0.5)) this.actions[clipped].time = 0; // each clip starts at its beginning
+    this.clipKey = startedKey;
     const rate = dt / Math.max(cfg.puppet.blend_s, 1e-3);
     for (const [name, a] of Object.entries(this.actions)) {
       const target = name === want ? 1 : 0;
@@ -288,7 +298,7 @@ export class Sim {
     }
     if (this.actions.walk) this.actions.walk.timeScale = Math.max(p.speed, 0.3) / cfg.speed_mps;
     this.mixer?.update(dt);
-    this.avatar.position.set(p.x, p.y, 0);
+    this.avatar.position.set(p.x, p.y, spec && action ? liftAt(spec, action.age) : 0);
     this.avatar.rotation.z = p.heading + this.yawOffset;
     this.avatarShadow?.position.set(p.x, p.y, 0.004);
     this.avatar.updateMatrixWorld(true);

@@ -7,7 +7,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 ROOM = json.loads((ROOT / "config" / "room.json").read_text())
 PUPPET = ROOM["avatar"]["puppet"]
-BUTTONS = {"crouch", "sit", "arms_up", "wave", "dance", "punch"}
+BUTTONS = {"crouch", "sit", "arms_up", "wave", "dance", "punch", "jump"}
 
 
 def clip_names() -> set[str]:
@@ -23,12 +23,15 @@ def test_every_action_button_has_an_action():
 def test_every_clip_the_puppet_uses_is_in_the_animation_library():
     wanted = set(PUPPET["clips"].values())
     wanted |= {a["clip"] for a in PUPPET["actions"].values() if "clip" in a}
+    wanted |= {g["clip"] for a in PUPPET["actions"].values() for g in a.get("segments", [])}
     assert wanted <= clip_names(), wanted - clip_names()
 
 
 def test_an_action_is_a_clip_or_an_arm_pose_and_arm_poses_have_a_duration():
     for name, a in PUPPET["actions"].items():
-        assert ("clip" in a) or ("arms" in a), name
+        assert ("clip" in a) or ("arms" in a) or ("segments" in a), name
+        if "segments" in a:
+            assert all(g["seconds"] > 0 for g in a["segments"]), name
         if "arms" in a:
             assert a.get("seconds", 0) > 0, f"{name}: an arm pose needs a duration"
             assert all(len(v) == 3 for v in a["arms"].values()), name

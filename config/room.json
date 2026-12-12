@@ -116,6 +116,23 @@
             ]
           },
           "hz": 2.5
+        },
+        "jump": {
+          "segments": [
+            {
+              "clip": "Jump_Start",
+              "seconds": 1.33
+            },
+            {
+              "clip": "Jump_Loop",
+              "seconds": 0.6,
+              "lift_m": 0.45
+            },
+            {
+              "clip": "Jump_Land",
+              "seconds": 1.27
+            }
+          ]
         }
       }
     },

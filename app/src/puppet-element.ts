@@ -2,7 +2,7 @@
  * <posesim-puppet>: the controls for driving the figure by hand (MP3D-39). A switch turns puppet
  * mode on (the scripted walker stops); then W A S D or the arrow keys walk the figure relative to
  * the room view, and a click on the floor of the room view walks it there. The action buttons
- * (crouch, sit, arms up, wave, dance, punch) play for a few seconds, then it returns to idle;
+ * (crouch, sit, arms up, wave, dance, punch, jump) play for a few seconds, then it returns to idle;
  * walking cancels one. Everything it does is
  * sent as events (puppet-bus.ts); it has no props.
  */
@@ -26,6 +26,7 @@ const ACTIONS: [string, string][] = [
   ["wave", "Wave"],
   ["dance", "Dance"],
   ["punch", "Punch"],
+  ["jump", "Jump"],
 ];
 
 export default class PuppetControls extends HTMLElement {
