@@ -115,3 +115,16 @@ def test_the_checked_in_room_migrates_to_the_default_design():
     assert [c.id for c in migrated.cameras] == ["cam0", "cam1", "cam2"]
     assert len(migrated.objects) == len(objects["objects"])
     assert migrated.speakers  # v1 had none; migration adds a left/right pair
+
+
+def test_a_rippled_sculpture_needs_more_room_than_its_nominal_box():
+    plain = Layout.model_validate(good()).objects[0].model_copy(update={"amplitude": 0.0})
+    rippled = plain.model_copy(update={"amplitude": 0.3})
+    assert rippled.half_extent[0] > plain.half_extent[0] * 1.4  # up to 1 + 1.6 * amplitude
+
+
+def test_a_sculpture_whose_ripple_pokes_through_the_wall_is_rejected(tmp_path):
+    def big_ripple(d):
+        d["objects"][0].update(position=[-3.0, 1.2], amplitude=0.4, size=[1.8, 0.9, 0.8], yaw_deg=0)
+
+    rejects(big_ripple, "obj0.*extends outside the room", tmp_path)

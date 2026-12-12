@@ -2,8 +2,8 @@
  * <posesim-editor>: the setup screen's top-down room editor (MP3D-33) for indah's custom-component seam.
  *
  * Props: layout (a design, docs/layout.md), coverage (python/posesim/coverage.py report or null),
- * errors (strings to show). Event: `change`, detail = the edited layout, sent when a drag ends or a
- * field is committed. Python validates it and sends the layout back as the source of truth.
+ * errors (strings to show). Events: `change`, detail = the edited layout, sent when a drag ends or a
+ * field is committed; `select`, detail = {kind, id} of the clicked element (null when none). Python validates it and sends the layout back as the source of truth.
  * Edits are clamped by layout-edit.ts, so a drag can never produce a layout Python would reject.
  */
 import { addElement, moveElement, removeElement, resizeRoom, updateElement } from "./layout-edit";
@@ -165,10 +165,14 @@ export default class Editor extends HTMLElement {
     el.addEventListener("pointerdown", (ev) => {
       ev.stopPropagation();
       (ev.target as Element).setPointerCapture?.(ev.pointerId);
-      this.#sel = { kind, id };
+      this.#select({ kind, id });
       this.#drag = { kind, id, what };
       this.#renderPanel();
     });
+  }
+  #select(sel: Sel): void {
+    this.#sel = sel;
+    this.dispatchEvent(new CustomEvent("select", { detail: sel, bubbles: true, composed: true }));
   }
   #isSel(kind: ElementKind, id: string): boolean {
     return this.#sel?.kind === kind && this.#sel.id === id;
@@ -320,7 +324,7 @@ export default class Editor extends HTMLElement {
       p.append(this.#row("channel", sel));
     }
     p.append(this.#button("Delete", () => {
-      this.#sel = null;
+      this.#select(null);
       this.#commit(removeElement(l, kind, id));
     }, kind === "camera" && l.cameras.length <= 2));
   }

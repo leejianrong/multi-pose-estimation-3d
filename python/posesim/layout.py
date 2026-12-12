@@ -17,6 +17,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_valida
 LAYOUT_VERSION = 2
 DESIGNS_DIR = Path(__file__).resolve().parents[2] / "designs"
 Vec3 = tuple[float, float, float]
+RIPPLE_REACH = 1.6  # the sculpture ripple is at most 1 + 1.6 * amplitude of its nominal size
 
 
 class LayoutError(ValueError):
@@ -70,6 +71,7 @@ class SculptureSpec(_Strict):
     waves: int = Field(ge=0)
     amplitude: float = Field(ge=0, le=1)
     color: str
+    material: Literal["resin", "matte", "metal"] = "resin"
 
     @field_validator("size")
     @classmethod
@@ -87,9 +89,14 @@ class SculptureSpec(_Strict):
 
     @property
     def half_extent(self) -> tuple[float, float]:
-        """Half the width (x) and depth (y) of the yawed length-by-width footprint."""
+        """Half the width (x) and depth (y) of the yawed footprint, ripple included.
+
+        The mesh ripples by up to 1 + 1.6 * amplitude (app/src/objects.ts), so that is how far it
+        can reach past its nominal length-by-width box.
+        """
         c, s = abs(math.cos(math.radians(self.yaw_deg))), abs(math.sin(math.radians(self.yaw_deg)))
-        half_l, half_w = self.size[0] / 2, self.size[1] / 2
+        reach = 1 + RIPPLE_REACH * self.amplitude
+        half_l, half_w = self.size[0] / 2 * reach, self.size[1] / 2 * reach
         return half_l * c + half_w * s, half_l * s + half_w * c
 
 

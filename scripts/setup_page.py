@@ -32,7 +32,15 @@ def build_setup(
     coverage = indah.Signal(session.coverage)
     errors = indah.Signal(list(session.errors))
     status = indah.Signal("")
+    selected_id: list[str | None] = [None]  # the object being designed, if one is selected
+    selected = indah.Signal(None)
     name = indah.Signal("my room" if session.layout.name == "default" else session.layout.name)
+
+    def selected_spec():
+        return next(
+            (o.model_dump(mode="json") for o in session.layout.objects if o.id == selected_id[0]),
+            None,
+        )
 
     def refresh() -> None:
         indah.batch(
@@ -40,8 +48,18 @@ def build_setup(
                 layout_sig.set(session.layout.model_dump(mode="json")),
                 coverage.set(session.coverage),
                 errors.set(list(session.errors)),
+                selected.set(selected_spec()),
             )
         )
+
+    def on_select(detail) -> None:
+        selected_id[0] = detail["id"] if detail and detail.get("kind") == "object" else None
+        selected.set(selected_spec())
+
+    def on_design(spec) -> None:
+        if selected_id[0] and spec:
+            session.update_object(selected_id[0], spec)
+            refresh()
 
     def on_change(detail) -> None:
         session.apply(detail)
@@ -76,6 +94,11 @@ def build_setup(
                 coverage=coverage,
                 errors=errors,
                 on_change=on_change,
+                on_select=on_select,
+            ),
+            indah.Card(
+                title="Object designer",
+                children=[indah.custom("posesim-designer", spec=selected, on_change=on_design)],
             ),
             indah.Card(
                 title="3D preview (drag to orbit; blue frustums are the cameras)",

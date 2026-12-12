@@ -78,6 +78,7 @@ export interface LayoutObject {
   waves: number;
   amplitude: number;
   color: string;
+  material?: "resin" | "matte" | "metal";
 }
 export interface LayoutSpeaker {
   id: string;
