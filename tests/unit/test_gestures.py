@@ -175,3 +175,109 @@ def test_on_the_rig_a_posture_does_not_fire_during_the_other_clips():
             if g == gesture and ph == "start":
                 # allowed only inside its own clip (plus the latency of one window after it)
                 assert own[0] <= f <= own[1] + 10, (gesture, f)
+
+
+# --- motion detectors: wave, punch, jump (MP3D-48) ------------------------------------------------
+
+from skeletons import arm_swing, lifted  # noqa: E402
+
+
+def triggers(poses, name=None):
+    return [(f, g) for f, g, ph in run(poses) if ph == "trigger" and (name is None or g == name)]
+
+
+def waving(n=30, amplitude=0.15, hz=2.5, **kw):
+    import math
+
+    return [
+        person(
+            right_wrist=(0.05, -0.1 + amplitude * math.sin(2 * math.pi * hz * i / FPS), 0.35),
+            **kw,
+        )
+        for i in range(n)
+    ]
+
+
+def punching(n_before=6, **kw):
+    """Hand at the guard, snapped forward within three frames, then back."""
+    poses = [person(right_wrist=(0.28, -0.1, 0.0), **kw)] * n_before
+    poses += [person(right_wrist=(r, -0.1, 0.0), **kw) for r in [0.1, 0.3, 0.55]]  # the jab itself
+    poses += [person(right_wrist=(0.3, -0.1, 0.0), **kw)] * 10
+    return poses
+
+
+def jumping(**kw):
+    heights = [0.0, 0.1, 0.3, 0.45, 0.45, 0.3, 0.1, 0.0]
+    return [lifted(standing(**kw), h) for h in heights]
+
+
+def test_a_wave_is_detected_once():
+    assert len(triggers(held(standing(), 10) + waving(30), "wave")) == 1
+
+
+def test_a_wave_needs_the_hand_up_and_swinging():
+    assert triggers(waving(30, amplitude=0.0)) == []  # raised but still: that is not a wave
+    low = [person(right_wrist=(0.05, -0.1 + 0.15 * (i % 2 * 2 - 1), -0.55)) for i in range(30)]
+    assert triggers(low) == []  # swinging at the hip (walking arms)
+
+
+def test_a_wave_from_either_hand_counts():
+    left = [
+        person(left_wrist=(0.05, 0.1 + 0.15 * (1 if i % 4 < 2 else -1), 0.35)) for i in range(30)
+    ]
+    assert [g for _, g in triggers(left)] == ["wave"]
+
+
+def test_a_punch_is_a_fast_extension_of_one_hand():
+    assert [g for _, g in triggers(held(standing(), 10) + punching())] == ["punch"]
+
+
+def test_slowly_reaching_forward_is_not_a_punch():
+    slow = [arm_swing(0.05 + 0.04 * i) for i in range(14)] + held(arm_swing(0.6), 10)
+    assert triggers(held(standing(), 10) + slow, "punch") == []
+
+
+def test_a_jump_is_both_feet_leaving_the_floor():
+    assert [g for _, g in triggers(held(standing(), 10) + jumping() + held(standing(), 10))] == [
+        "jump"
+    ]
+
+
+def test_a_hop_of_one_frame_or_a_small_step_is_not_a_jump():
+    assert (
+        triggers(held(standing(), 10) + [lifted(standing(), 0.1)] * 3 + held(standing(), 10)) == []
+    )
+    blip = [lifted(standing(), 0.6)] + held(standing(), 10)
+    assert triggers(held(standing(), 10) + blip, "jump") == []
+
+
+def test_motion_gestures_do_not_fire_on_the_postures():
+    assert triggers(held(crouching(), 25) + held(arms_up(), 25) + held(sitting(), 25)) == []
+
+
+def test_a_second_wave_after_a_pause_is_a_second_trigger():
+    poses = waving(20) + held(standing(), 25) + waving(20)
+    assert len(triggers(poses, "wave")) == 2
+
+
+def test_motion_detection_latency_is_within_the_window():
+    events = triggers(held(standing(), 10) + waving(30), "wave")
+    assert (events[0][0] - 10) / FPS <= CFG["window"]["seconds"] + 0.2
+
+
+# --- on the rig's own skeletons ------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("gesture", ["wave", "punch", "jump"])
+def test_on_the_rig_each_motion_is_triggered_during_its_own_clip(gesture):
+    start, end = stretch(gesture)
+    fired = [f for f, g, ph in rig_events() if g == gesture and ph == "trigger"]
+    assert any(start <= f <= end + 3 for f in fired), (gesture, fired, start, end)
+
+
+def test_on_the_rig_motion_gestures_fire_only_in_their_own_clip():
+    for gesture in ("wave", "punch", "jump"):
+        start, end = stretch(gesture)
+        for f, g, ph in rig_events():
+            if g == gesture and ph == "trigger":
+                assert start <= f <= end + 3, (gesture, f, start, end)
