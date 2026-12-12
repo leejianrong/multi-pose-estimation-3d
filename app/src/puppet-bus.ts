@@ -32,10 +32,12 @@ export interface PuppetFrame {
 export type PuppetCmd =
   | { type: "enable"; on: boolean }
   | { type: "walkTo"; x: number; y: number }
+  | { type: "face"; x: number; y: number } // turn on the spot to look at a point
   | { type: "action"; name: string }
   | { type: "limb"; limb: LimbName; goal: V3 | null } // pose a limb by hand; null releases it
   | { type: "record"; on: boolean } // start or stop recording a performance
-  | { type: "replay"; performance: Performance }; // play a recorded performance from its start
+  | { type: "replay"; performance: Performance } // play a recorded performance from its start
+  | { type: "tour"; seed: number }; // walk a seeded tour of the objects: face each, dwell, act
 
 export function sendCmd(cmd: PuppetCmd): void {
   window.dispatchEvent(new CustomEvent(PUPPET_CMD, { detail: cmd }));

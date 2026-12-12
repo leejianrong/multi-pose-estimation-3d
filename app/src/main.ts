@@ -4,7 +4,8 @@ import { buildSculpture, type ObjectSpec } from "./objects";
 import { ZoneTracker, distanceToPolygon, pelvisXY } from "./proximity";
 import { resolveCondition, resolveLevel, type ConditionsConfig, type RenderConfig } from "./render";
 import { frameLabel, type FrameLabel } from "./labels";
-import { PerformancePlayer, parsePerformance } from "./performance";
+import { PerformancePlayer, parsePerformance, type Performance } from "./performance";
+import { planTour } from "./tour";
 import { PuppetSession } from "./puppet-session";
 import { Sim } from "./sim";
 import { PENTATONIC_HZ, ProximityMixer, ToneVoice, pulseIntensity, startOnGesture } from "./sound";
@@ -91,7 +92,8 @@ async function renderOffline(
     render_stage_ms: streamer.stats.summary(),
     gt_by_frame: gt,
     labels_by_frame: labels,
-    performance: q.get("performance"),
+    performance: q.get("performance") ?? (q.get("tour") !== null ? `tour:${q.get("tour")}` : null),
+    performance_plan: (window as unknown as { __performance: Performance | null }).__performance,
   };
   document.title = "DONE";
 }
@@ -119,7 +121,22 @@ async function main(): Promise<void> {
   await sim.load(`/repo/${cfg.avatar.path}`, `/repo/${cfg.avatar.animation_path}`, cfg.avatar.clip);
   // ?performance=<repo path>: replay a recorded puppet performance instead of the scripted walk.
   const perfPath = q.get("performance");
-  const perf = perfPath ? parsePerformance(await json<unknown>(`/repo/${perfPath}`)) : null;
+  // ?tour=<seed>: a seeded waypoint tour of the objects (dwell, face, act) instead.
+  const tourSeed = q.get("tour");
+  const perf: Performance | null = perfPath
+    ? parsePerformance(await json<unknown>(`/repo/${perfPath}`))
+    : tourSeed !== null
+      ? planTour({
+          seed: Number(tourSeed),
+          objects: sculptures.map((o) => ({ id: o.spec.id, footprint: o.footprint })),
+          cfg,
+          fps: camFps,
+          start: [0, 0, Math.PI / 2],
+          actionSeconds: (n) => sim.actionSeconds(n),
+          stops: q.get("stops") ? Number(q.get("stops")) : undefined,
+        })
+      : null;
+  (window as unknown as { __performance: Performance | null }).__performance = perf; // so a run can keep the plan
   const player = perf && new PerformancePlayer(perf, new PuppetSession(sim, cfg, camFps, perf.start));
   const pose = (frame: number): FrameLabel => {
     if (player) return frameLabel(player.step(frame));
@@ -195,7 +212,7 @@ async function main(): Promise<void> {
     if (scenario && frameId >= maxFrames) {
       clearInterval(timer);
       await new Promise((r) => setTimeout(r, 3000)); // let the pipeline drain
-      (window as unknown as { __report: unknown }).__report = { ...dash.report(), quality: level.name, labels_by_frame: labels };
+      (window as unknown as { __report: unknown }).__report = { ...dash.report(), quality: level.name, labels_by_frame: labels, performance_plan: perf };
       document.title = "DONE";
     }
   };

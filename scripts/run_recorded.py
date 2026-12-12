@@ -50,6 +50,10 @@ def render(args: argparse.Namespace, run_dir: Path) -> dict[str, Any]:
             url += f"&condition={args.condition}"
         if args.performance:
             url += f"&performance={args.performance}"
+        if args.tour is not None:
+            url += f"&tour={args.tour}"
+        if args.stops:
+            url += f"&stops={args.stops}"
         out = subprocess.run(
             ["node", "scripts/render_frames.mjs", url, str(run_dir / "frames"), str(args.timeout)],
             cwd=ROOT / "app",
@@ -65,6 +69,9 @@ def render(args: argparse.Namespace, run_dir: Path) -> dict[str, Any]:
     if "error" in report:
         raise SystemExit(f"render failed: {report['error']}")
     (run_dir / "gt.json").write_text(json.dumps(report.pop("gt_by_frame")))
+    plan = report.pop("performance_plan", None)
+    if plan:
+        (run_dir / "performance.json").write_text(json.dumps(plan, indent=1))
     (run_dir / "labels.json").write_text(json.dumps(report.pop("labels_by_frame", {})))
     (run_dir / "render.json").write_text(json.dumps(report, indent=2))
     return report
@@ -154,6 +161,13 @@ def main() -> int:
         "--performance",
         help="render a recorded puppet performance (a file in performances/) instead of the walk",
     )
+    ap.add_argument(
+        "--tour",
+        type=int,
+        metavar="SEED",
+        help="walk a seeded tour of the objects (face each, dwell, act) instead of the circle",
+    )
+    ap.add_argument("--stops", type=int, help="objects to visit on a tour (config default)")
     ap.add_argument("--fps", type=float, default=10)
     ap.add_argument("--quality", help="render level from config/render.json")
     ap.add_argument("--condition", help="lighting condition from config/lighting_conditions.json")
@@ -200,7 +214,7 @@ def main() -> int:
     report["node_capacity_fps"] = node_capacity_fps(report)
     report["targets"] = TARGETS
     report["checks"] = evaluate(report, TARGETS, list(result["stage_ms"]["nodes"]))
-    if args.performance or render_report.get("performance"):
+    if render_report.get("performance"):
         # a performance goes wherever it was recorded, so the circle-walk targets do not apply
         report["checks"].pop("person_frame_ratio", None)
     else:

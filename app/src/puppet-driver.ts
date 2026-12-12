@@ -3,6 +3,7 @@ import type { PuppetInput } from "./puppet";
 import { PUPPET_CMD, PERFORMANCE_EVENT, sendFrame, setPuppetOn, viewAzimuth, type PuppetCmd } from "./puppet-bus";
 import { PuppetSession } from "./puppet-session";
 import type { Sim } from "./sim";
+import { planTour, type TourObject } from "./tour";
 import type { RoomConfig } from "./types";
 
 const KEYS: Record<string, [keyof PuppetInput, number]> = {
@@ -34,6 +35,7 @@ export class PuppetDriver {
   private dispose: (() => void)[] = [];
   private recorder: PerformanceRecorder | null = null;
   private recordedFrames = 0;
+  private tourObjects: TourObject[] = [];
 
   constructor(
     private sim: Sim,
@@ -49,6 +51,11 @@ export class PuppetDriver {
     on("keyup", (e) => this.key(e as KeyboardEvent, false));
     on("blur", () => this.down.clear());
     on(PUPPET_CMD, (e) => this.command((e as CustomEvent<PuppetCmd>).detail));
+  }
+
+  /** The objects a tour visits (their floor footprints). */
+  setObjects(objects: TourObject[]): void {
+    this.tourObjects = objects;
   }
 
   get enabled(): boolean {
@@ -78,6 +85,19 @@ export class PuppetDriver {
       this.player = new PerformancePlayer(c.performance, this.session);
       this.playFrame = 0;
       setPuppetOn(true);
+      return;
+    } else if (c.type === "tour") {
+      this.stopRecording();
+      const s = this.session.puppet.state;
+      const perf = planTour({
+        seed: c.seed,
+        objects: this.tourObjects,
+        cfg: this.cfg,
+        fps: this.fps,
+        start: [s.x, s.y, s.heading],
+        actionSeconds: (n) => this.sim.actionSeconds(n),
+      });
+      this.command({ type: "replay", performance: perf });
       return;
     } else if (c.type === "record") {
       if (c.on) this.startRecording();

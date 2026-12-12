@@ -27,6 +27,15 @@ export interface PuppetSettings {
   actions: Record<string, ActionSpec>;
 }
 
+/** A waypoint tour (config/room.json avatar.tour): walk up to objects, face them, dwell and act. */
+export interface TourSettings {
+  stops: number;
+  stand_distance_m: number; // how far from the object's edge the figure stops
+  dwell_s: [number, number]; // seeded range for how long it stays at each object
+  actions: string[]; // what it may do there
+  tail_s: number; // quiet time after the last stop
+}
+
 /** A one-button action. `clip` blends in an animation; `arms` poses an arm by inverse kinematics. */
 export interface ActionSpec {
   clip?: string;
@@ -50,6 +59,7 @@ export interface RoomConfig {
     speed_mps: number;
     shoulder_to_ankle_m: number;
     puppet: PuppetSettings;
+    tour: TourSettings;
   };
   services: { nodes: Record<string, number>; fusion: number };
   surfaces: {

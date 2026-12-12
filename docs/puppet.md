@@ -83,3 +83,13 @@ The example through the whole pipeline (realistic render, 120 frames, a person f
 So the freeform pose is the hardest: the pipeline is still far inside the 80 mm target but about 40% worse than on a walk.
 
 A finding from the first version of this performance: it sidestepped to (2.4, 0.9) m, which only one camera sees, and the per-activity table showed it at once (no person on 88% of the idle frames and every punch frame, while walking and waving were fine). The coverage map from the design tools gave the same answer, so the example now stays inside covered floor. For a performance, `run_scenario` and `run_recorded` report the person ratio but do not gate on it.
+
+## Waypoint tours with dwell (MP3D-44)
+
+A tour makes the figure visit the objects by itself: walk to a set distance from one, turn to face it, stay a seeded while doing an action, then go to the next.
+
+- **Run one:** the **Tour the objects** button in the controls (a new random seed each click), or headless `uv run python scripts/run_scenario.py --tour 7` (also `run_recorded.py --tour 7`; `--stops N` for more or fewer objects). The same seed always gives the same tour; the plan is saved as `performance.json` in the run directory and replays like any recorded performance (`--performance`).
+- **Settings:** `avatar.tour` in `config/room.json`: stops, the stand distance (0.2 m from the object's edge), the dwell range (3 to 6 s, never shorter than the action plus half a second), and which actions it may do. A test checks that the stand distance plus the arrival tolerance stays inside the touch zone (under 0.3 m); with 0.25 m the figure stopped just short of it.
+- **How:** `app/src/tour.ts` plans the tour by running the real `PuppetSession`, so arrival times are exactly what the sim will do, and emits an ordinary `Performance` (walkTo, face, action). The new `face` command turns the figure on the spot (`Puppet.faceAt`). Objects are visited in a seeded shuffle, every object once before any repeats.
+
+Checked three ways: unit tests (`tour.test.ts`: repeatable from the seed, stands 0.2 m away facing the object, dwell inside the range, close then touch zone events for every object, stays in the room); and a seeded tour through the whole pipeline (`--tour 7`, 235 frames, a person on 89%, median MPJPE 34 mm), where the zone events show the figure going far, near, close, touch at each object in turn and staying in touch for several seconds (obj1: touch from 4.5 s to 6.7 s; obj2 from 8.4 s to 14.2 s).

@@ -42,11 +42,13 @@ export class PuppetSession {
       this.action = null;
       this.limbs = {};
       if (!c.on) this.puppet.stop();
-    } else if (c.type === "record" || c.type === "replay" || !this.enabled) {
+    } else if (c.type === "record" || c.type === "replay" || c.type === "tour" || !this.enabled) {
       return;
     } else if (c.type === "walkTo") {
       this.action = null;
       this.puppet.walkTo(c.x, c.y);
+    } else if (c.type === "face") {
+      this.puppet.faceAt(c.x, c.y);
     } else if (c.type === "limb") {
       this.limbs = { ...this.limbs, [c.limb]: c.goal };
     } else if (c.type === "action") {
