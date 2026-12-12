@@ -1,0 +1,34 @@
+"""The puppet's actions in config/room.json must refer to clips that exist and be well formed."""
+
+import json
+import struct
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+ROOM = json.loads((ROOT / "config" / "room.json").read_text())
+PUPPET = ROOM["avatar"]["puppet"]
+BUTTONS = {"crouch", "sit", "arms_up", "wave", "dance", "punch"}
+
+
+def clip_names() -> set[str]:
+    data = (ROOT / ROOM["avatar"]["animation_path"]).read_bytes()
+    n = struct.unpack("<I", data[12:16])[0]
+    return {a.get("name") for a in json.loads(data[20 : 20 + n])["animations"]}
+
+
+def test_every_action_button_has_an_action():
+    assert BUTTONS <= set(PUPPET["actions"])
+
+
+def test_every_clip_the_puppet_uses_is_in_the_animation_library():
+    wanted = set(PUPPET["clips"].values())
+    wanted |= {a["clip"] for a in PUPPET["actions"].values() if "clip" in a}
+    assert wanted <= clip_names(), wanted - clip_names()
+
+
+def test_an_action_is_a_clip_or_an_arm_pose_and_arm_poses_have_a_duration():
+    for name, a in PUPPET["actions"].items():
+        assert ("clip" in a) or ("arms" in a), name
+        if "arms" in a:
+            assert a.get("seconds", 0) > 0, f"{name}: an arm pose needs a duration"
+            assert all(len(v) == 3 for v in a["arms"].values()), name

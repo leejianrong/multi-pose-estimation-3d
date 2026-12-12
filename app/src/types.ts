@@ -23,7 +23,18 @@ export interface PuppetSettings {
   arrive_m: number;
   wall_margin_m: number;
   blend_s: number; // time to cross-fade between clips
-  clips: Record<string, string>; // action name -> clip name in the animation library
+  clips: Record<string, string>; // idle and walk: name -> clip in the animation library
+  actions: Record<string, ActionSpec>;
+}
+
+/** A one-button action. `clip` blends in an animation; `arms` poses an arm by inverse kinematics. */
+export interface ActionSpec {
+  clip?: string;
+  seconds?: number; // how long it lasts; a clip's own length when omitted
+  /** hand position per side, in arm lengths from the shoulder: [forward, right, up] of the figure */
+  arms?: Partial<Record<"left" | "right", [number, number, number]>>;
+  wiggle?: Partial<Record<"left" | "right", [number, number, number]>>; // added, times sin(2 pi hz t)
+  hz?: number;
 }
 
 export interface RoomConfig {

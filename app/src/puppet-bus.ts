@@ -7,6 +7,12 @@
  */
 import type { PuppetState } from "./puppet";
 
+/** An action in progress: its name and how long it has been running (sim seconds). */
+export interface ActiveAction {
+  name: string;
+  age: number;
+}
+
 export const PUPPET_FRAME = "posesim:puppet";
 export const PUPPET_CMD = "posesim:puppet-cmd";
 
@@ -14,11 +20,14 @@ export interface PuppetFrame {
   enabled: boolean;
   state: PuppetState;
   dt: number;
-  action: string | null;
+  action: ActiveAction | null;
   target: [number, number] | null;
 }
 
-export type PuppetCmd = { type: "enable"; on: boolean } | { type: "walkTo"; x: number; y: number };
+export type PuppetCmd =
+  | { type: "enable"; on: boolean }
+  | { type: "walkTo"; x: number; y: number }
+  | { type: "action"; name: string };
 
 export function sendCmd(cmd: PuppetCmd): void {
   window.dispatchEvent(new CustomEvent(PUPPET_CMD, { detail: cmd }));

@@ -1,4 +1,4 @@
-import { PUPPET_CMD, sendFrame, setPuppetOn, viewAzimuth, type PuppetCmd } from "./puppet-bus";
+import { PUPPET_CMD, sendFrame, setPuppetOn, viewAzimuth, type ActiveAction, type PuppetCmd } from "./puppet-bus";
 import { Puppet, type PuppetInput } from "./puppet";
 import type { Sim } from "./sim";
 import type { RoomConfig } from "./types";
@@ -29,6 +29,7 @@ export class PuppetDriver {
   readonly puppet: Puppet;
   private down = new Set<string>();
   private wasEnabled = false;
+  private action: (ActiveAction & { seconds: number }) | null = null;
   private dispose: (() => void)[] = [];
 
   constructor(
@@ -64,9 +65,17 @@ export class PuppetDriver {
       this.enabled = c.on;
       setPuppetOn(c.on);
       this.down.clear();
+      this.action = null;
       if (!c.on) this.puppet.stop();
     } else if (c.type === "walkTo" && this.enabled) {
+      this.action = null;
       this.puppet.walkTo(c.x, c.y);
+    } else if (c.type === "action" && this.enabled) {
+      const seconds = this.sim.actionSeconds(c.name);
+      if (seconds > 0) {
+        this.puppet.stop();
+        this.action = { name: c.name, age: 0, seconds };
+      }
     }
   }
 
@@ -92,8 +101,15 @@ export class PuppetDriver {
     }
     this.wasEnabled = true;
     const [w, d] = this.cfg.size;
-    this.puppet.step(dt, this.input(), viewAzimuth(), [w, d]);
-    this.sim.updatePuppet(this.puppet.state, dt, null);
-    sendFrame({ enabled: true, state: { ...this.puppet.state }, dt, action: null, target: this.puppet.target });
+    const input = this.input();
+    if (this.action && (input.forward || input.right)) this.action = null; // walking ends an action
+    this.puppet.step(dt, this.action ? { forward: 0, right: 0 } : input, viewAzimuth(), [w, d]);
+    const current = this.action && { name: this.action.name, age: this.action.age };
+    this.sim.updatePuppet(this.puppet.state, dt, current);
+    sendFrame({ enabled: true, state: { ...this.puppet.state }, dt, action: current, target: this.puppet.target });
+    if (this.action) {
+      this.action.age += dt;
+      if (this.action.age >= this.action.seconds) this.action = null; // back to idle
+    }
   }
 }
