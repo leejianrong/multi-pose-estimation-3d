@@ -1,0 +1,69 @@
+{
+ "version": 1,
+ "fps": 10,
+ "room": [
+  8,
+  6
+ ],
+ "start": [
+  0,
+  0.9,
+  1.5708
+ ],
+ "frames": 301,
+ "events": [
+  {
+   "frame": 0,
+   "azimuth": 1.5708
+  },
+  {
+   "frame": 10,
+   "cmd": {
+    "type": "action",
+    "name": "crouch"
+   }
+  },
+  {
+   "frame": 50,
+   "cmd": {
+    "type": "action",
+    "name": "sit"
+   }
+  },
+  {
+   "frame": 100,
+   "cmd": {
+    "type": "action",
+    "name": "arms_up"
+   }
+  },
+  {
+   "frame": 140,
+   "cmd": {
+    "type": "action",
+    "name": "wave"
+   }
+  },
+  {
+   "frame": 180,
+   "cmd": {
+    "type": "action",
+    "name": "dance"
+   }
+  },
+  {
+   "frame": 240,
+   "cmd": {
+    "type": "action",
+    "name": "punch"
+   }
+  },
+  {
+   "frame": 259,
+   "cmd": {
+    "type": "action",
+    "name": "jump"
+   }
+  }
+ ]
+}

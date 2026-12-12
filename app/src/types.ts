@@ -39,6 +39,8 @@ export interface TourSettings {
 /** A one-button action. `clip` blends in an animation; `arms` poses an arm by inverse kinematics. */
 export interface ActionSpec {
   clip?: string;
+  /** a sequence of clips (a jump: take-off, air, landing); `lift_m` hops the figure off the floor during one */
+  segments?: { clip: string; seconds: number; lift_m?: number }[];
   seconds?: number; // how long it lasts; a clip's own length when omitted
   /** hand position per side, in arm lengths from the shoulder: [forward, right, up] of the figure */
   arms?: Partial<Record<"left" | "right", [number, number, number]>>;

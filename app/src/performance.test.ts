@@ -93,3 +93,13 @@ test("a player past the end holds still instead of throwing", () => {
   p.step(1);
   expect(() => p.step(5)).not.toThrow();
 });
+
+test("an action lasts exactly its length in frames, with no float drift", () => {
+  const sim = new FakeSim();
+  const s = new PuppetSession({ ...sim, actionSeconds: () => 5, updatePuppet: sim.updatePuppet.bind(sim), clearPuppet() {} }, cfg, FPS);
+  s.command({ type: "enable", on: true });
+  s.command({ type: "action", name: "dance" });
+  let n = 0;
+  for (let i = 0; i < 60; i++) if (s.tick({ forward: 0, right: 0 }, NORTH)?.action) n++;
+  expect(n).toBe(50);
+});

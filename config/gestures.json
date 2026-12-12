@@ -1,0 +1,7 @@
+{
+  "version": 1,
+  "distinguishable": {
+    "pose_cm_min": 10.0,
+    "motion_cm_s_min": 30.0
+  }
+}

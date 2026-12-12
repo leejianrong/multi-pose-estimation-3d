@@ -18,7 +18,7 @@ export interface Posable {
 export class PuppetSession {
   enabled = false;
   readonly puppet: Puppet;
-  private action: (ActiveAction & { seconds: number }) | null = null;
+  private action: (ActiveAction & { seconds: number; frames: number }) | null = null;
   private limbs: ManualGoals = {};
   private wasEnabled = false;
 
@@ -55,7 +55,7 @@ export class PuppetSession {
       const seconds = this.sim.actionSeconds(c.name);
       if (seconds > 0) {
         this.puppet.stop();
-        this.action = { name: c.name, age: 0, seconds };
+        this.action = { name: c.name, age: 0, seconds, frames: 0 };
       }
     }
   }
@@ -88,8 +88,10 @@ export class PuppetSession {
       limbs: { ...this.limbs },
     };
     if (this.action) {
-      this.action.age += dt;
-      if (this.action.age >= this.action.seconds) this.action = null; // back to idle
+      // count frames rather than adding dt up: 50 additions of 0.1 stay just under 5.0
+      this.action.frames++;
+      this.action.age = this.action.frames / this.fps;
+      if (this.action.age >= this.action.seconds - 1e-9) this.action = null; // back to idle
     }
     return frame;
   }
