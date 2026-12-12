@@ -65,6 +65,18 @@ class Skeleton3D(BaseModel):
     timings_ms: dict[str, float] = {}
 
 
+class GestureEvent(BaseModel):
+    """A detected gesture for one tracked person (MP3D-47). Held postures give a `start` and an
+    `end`; an instantaneous gesture (wave, punch, jump) gives one `trigger`."""
+
+    version: int = VERSION
+    person: int  # track_id
+    gesture: str
+    phase: str  # "start" | "end" | "trigger"
+    frame_id: int
+    t: float  # seconds, sim clock (t_capture of the frame it was detected on)
+
+
 def pack_frame(header: dict, jpeg: bytes) -> bytes:
     """Sim -> camera-node binary frame: 4-byte big-endian header length, JSON header, JPEG."""
     h = json.dumps(header).encode()

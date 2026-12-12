@@ -3,5 +3,27 @@
   "distinguishable": {
     "pose_cm_min": 10.0,
     "motion_cm_s_min": 30.0
+  },
+  "window": {
+    "seconds": 1.0,
+    "fraction": 0.7,
+    "min_conf": 0.3,
+    "forget_s": 2.0
+  },
+  "posture": {
+    "crouch": {
+      "hip_per_torso_max": 1.25,
+      "knee_deg_max": 82,
+      "thigh_pitch_deg_max": 30
+    },
+    "sit": {
+      "hip_per_torso_max": 1.45,
+      "knee_deg_min": 82,
+      "knee_deg_max": 125,
+      "thigh_pitch_deg_max": 30
+    },
+    "arms_up": {
+      "wrists_above_shoulder_min": 0.3
+    }
   }
 }
