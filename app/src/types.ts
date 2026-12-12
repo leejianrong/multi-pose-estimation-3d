@@ -60,3 +60,37 @@ export interface Skeleton3D {
   cameras_down: string[];
   timings_ms: Record<string, number>;
 }
+
+/** A design (python/posesim/layout.py, docs/layout.md): the one file for room, cameras, objects, speakers. */
+export interface LayoutCamera {
+  id: string;
+  position: [number, number, number];
+  target: [number, number, number];
+  vfov_deg: number;
+  dist: [number, number, number, number, number];
+}
+export interface LayoutObject {
+  id: string;
+  seed: number;
+  position: [number, number];
+  yaw_deg: number;
+  size: [number, number, number];
+  waves: number;
+  amplitude: number;
+  color: string;
+}
+export interface LayoutSpeaker {
+  id: string;
+  position: [number, number, number];
+  channel: "left" | "right";
+}
+export interface Layout {
+  version: 2;
+  name: string;
+  room: { size: [number, number, number] };
+  image: { width: number; height: number };
+  cameras: LayoutCamera[];
+  objects: LayoutObject[];
+  speakers: LayoutSpeaker[];
+}
+export type ElementKind = "camera" | "object" | "speaker";

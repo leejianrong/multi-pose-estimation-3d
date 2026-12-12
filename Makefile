@@ -14,6 +14,10 @@ dev: ## Start the sim app (Vite picks a free port)
 demo: ## One-page live demo: nodes, fusion and the indah dashboard (open the printed URL in Chrome)
 	uv run python scripts/demo.py
 
+design: ## Setup screen: design a room (cameras, objects, speakers) and save it
+	cd app && npm run build:editor
+	uv run --with indah python scripts/setup_indah.py
+
 lint: ## Ruff, pyright, tsc
 	uv run ruff check . && uv run ruff format --check .
 	uv run pyright
