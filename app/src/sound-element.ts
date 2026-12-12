@@ -1,12 +1,13 @@
 /**
  * <posesim-sound>: the proximity tones as a web component for indah's custom-component seam.
  * Listens to fusion directly: one tone per sculpture, panned by its x, loud when a person is
- * close. Props: config (room.json), objects (sculpture specs), host. Click once to unlock audio.
+ * close. Props: config (room.json), objects (sculpture specs), speakers (the design's speakers: each
+ * tone is spread over them by distance), host. Click once to unlock audio.
  */
 import { buildSculpture, type ObjectSpec } from "./objects";
 import { distanceToPolygon, pelvisXY } from "./proximity";
-import { PENTATONIC_HZ, ProximityMixer, ToneVoice, startOnGesture } from "./sound";
-import type { RoomConfig, Skeleton3D } from "./types";
+import { PENTATONIC_HZ, ProximityMixer, SpeakerBus, ToneVoice, startOnGesture } from "./sound";
+import type { LayoutSpeaker, RoomConfig, Skeleton3D } from "./types";
 
 export default class Sound extends HTMLElement {
   #label = document.createElement("div");
@@ -14,6 +15,8 @@ export default class Sound extends HTMLElement {
   #specs: ObjectSpec[] = [];
   #host = "127.0.0.1";
   #started = false;
+  #speakers: LayoutSpeaker[] = [];
+  #mixer?: ProximityMixer;
 
   constructor() {
     super();
@@ -30,6 +33,10 @@ export default class Sound extends HTMLElement {
     this.#specs = v ?? [];
     this.#maybeStart();
   }
+  set speakers(v: LayoutSpeaker[]) {
+    this.#speakers = v ?? [];
+    this.#mixer?.setSpeakers(this.#speakers);
+  }
   set host(v: string) {
     this.#host = v;
   }
@@ -42,10 +49,18 @@ export default class Sound extends HTMLElement {
     this.#started = true;
     const cfg = this.#cfg;
     const sculptures = this.#specs.map(buildSculpture);
+    const bus = new SpeakerBus();
     const mixer = new ProximityMixer(
-      sculptures.map((o, i) => ({ id: o.spec.id, x: o.spec.position[0], voice: new ToneVoice(PENTATONIC_HZ[i % PENTATONIC_HZ.length]) })),
+      sculptures.map((o, i) => ({
+        id: o.spec.id,
+        x: o.spec.position[0],
+        y: o.spec.position[1],
+        voice: new ToneVoice(PENTATONIC_HZ[i % PENTATONIC_HZ.length], bus),
+      })),
       cfg.size[0] / 2,
+      { speakers: this.#speakers, law: cfg.audio },
     );
+    this.#mixer = mixer;
     startOnGesture();
     const open = () => {
       const ws = new WebSocket(`ws://${this.#host}:${cfg.services.fusion}`);

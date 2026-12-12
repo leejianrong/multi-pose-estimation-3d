@@ -90,5 +90,10 @@
       "thickness_m": 0.02,
       "color": "#f2efe9"
     }
+  },
+  "audio": {
+    "rolloff": 1.5,
+    "min_distance_m": 0.5,
+    "source_height_m": 0.5
   }
 }

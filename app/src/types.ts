@@ -29,6 +29,7 @@ export interface RoomConfig {
     baseboard: { height_m: number; thickness_m: number; color: string };
   };
   lighting: { hdri: string; environment_intensity: number; exposure: number };
+  audio: { rolloff: number; min_distance_m: number; source_height_m: number };
 }
 
 export type Joint3 = [number, number, number];

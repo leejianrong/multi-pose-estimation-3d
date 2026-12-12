@@ -79,3 +79,17 @@ Click an object in the editor and the **Object designer** card edits it: seed (a
 - **Same parameters, same mesh.** The shape depends only on seed, size, waves and amplitude, through a seeded generator (`buildSculpture`, tested); colour and material change the look only, and a test checks the footprint does not move with the material.
 - **The footprint is bigger than the nominal box.** The ripple can push the surface out to 1 + 1.6 x amplitude of its length and width (the footprint above is 2.48 x 1.20 m for a 1.8 x 0.9 m box at amplitude 0.3). The room checks, in Python and in the editor, use that reach, so a rippled sculpture cannot poke through a wall; enlarging one next to a wall nudges it inward instead of failing, and one too big for the room is refused with a message.
 - **The designer sends only the fields it owns.** Position and yaw stay with the room editor, and the designer keeps its own edits for 1.5 s after sending them, because the server echoes every edit back and an older echo would otherwise undo a newer change. This was a real bug found while checking it in the browser.
+
+## Speakers and the spatial mix (MP3D-36)
+
+Speakers are part of the layout (position, left or right channel). Each sculpture's tone is spread over all the speakers by distance, so moving a speaker changes the mix. The law (`app/src/spatial-mix.ts`, constants in `config/room.json` under `audio`): the weight of a speaker is `1 / distance^1.5` (a distance under 0.5 m counts as 0.5 m, and a sculpture "sounds" from 0.5 m up), normalised so the total power is 1, whatever the position. Speakers then fold into a plain stereo pair by channel, so a design with four speakers still plays on two. The live sound (`<posesim-sound>`) feeds each speaker through its own gain node into a left and a right merge input (`SpeakerBus`, `ToneVoice` in `app/src/sound.ts`).
+
+In setup, the **Sound preview** card shows, per sculpture, each speaker's gain as a bar and the stereo result; the play button sounds that sculpture's tone through the same graph, and moving a speaker or a sculpture in the editor updates the bars and the sound. The stereo result is what headphones give too; a binaural (head-related) preview is not done.
+
+![Sound preview](img/sound-preview.png)
+
+The picture is after the right speaker was dragged into the room: the bars changed from strongly left to L 0.78, R 0.62 for `obj0`.
+
+Checked on real audio, not just on the arithmetic: `tests/integration/test_audio_graph.py` (via `app/scripts/audio_check.mjs` and `app/audio-check.html`) renders the Tone.js graph offline in headless Chromium and measures the left and right output. A sculpture near the left speaker comes out mostly left (0.21 against 0.03), near the right speaker mostly right, midway balanced, and moving the right speaker to the left side raises the right output about four times. The pure maths is in `app/src/spatial-mix.test.ts`. What I could not do is listen: this machine has no audio output, so nobody has heard it yet.
+
+Not done: hardware audio output (out of scope for the card), per-speaker delay or level calibration, and a binaural preview.
