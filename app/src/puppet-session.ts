@@ -1,0 +1,94 @@
+/**
+ * One controlled figure over simulated time: the movement, the action in progress and the
+ * hand-set limbs, advanced one frame at a time (MP3D-39 to 42). The live driver and the replay of
+ * a recorded performance both run it, so the same inputs give the same frames.
+ */
+import type { LimbName, ManualGoals } from "./limb-goals";
+import { Puppet, type PuppetInput, type PuppetState } from "./puppet";
+import type { ActiveAction, PuppetCmd, PuppetFrame } from "./puppet-bus";
+import type { RoomConfig } from "./types";
+
+/** What the session needs of the sim; `Sim` implements it. */
+export interface Posable {
+  actionSeconds(name: string): number;
+  updatePuppet(p: PuppetState, dt: number, action: ActiveAction | null, manual: ManualGoals): void;
+  clearPuppet(): void;
+}
+
+export class PuppetSession {
+  enabled = false;
+  readonly puppet: Puppet;
+  private action: (ActiveAction & { seconds: number }) | null = null;
+  private limbs: ManualGoals = {};
+  private wasEnabled = false;
+
+  constructor(
+    private sim: Posable,
+    private cfg: RoomConfig,
+    readonly fps: number,
+    start: [number, number, number] = [0, 0, Math.PI / 2],
+  ) {
+    this.puppet = new Puppet(cfg.avatar.puppet, start[0], start[1], start[2]);
+  }
+
+  /** Commands that would put a fresh session in the same hand-set pose (for the start of a recording). */
+  snapshot(): PuppetCmd[] {
+    return Object.entries(this.limbs).flatMap(([limb, goal]) => (goal ? [{ type: "limb" as const, limb: limb as LimbName, goal }] : []));
+  }
+
+  command(c: PuppetCmd): void {
+    if (c.type === "enable") {
+      this.enabled = c.on;
+      this.action = null;
+      this.limbs = {};
+      if (!c.on) this.puppet.stop();
+    } else if (c.type === "record" || c.type === "replay" || !this.enabled) {
+      return;
+    } else if (c.type === "walkTo") {
+      this.action = null;
+      this.puppet.walkTo(c.x, c.y);
+    } else if (c.type === "limb") {
+      this.limbs = { ...this.limbs, [c.limb]: c.goal };
+    } else if (c.type === "action") {
+      const seconds = this.sim.actionSeconds(c.name);
+      if (seconds > 0) {
+        this.puppet.stop();
+        this.action = { name: c.name, age: 0, seconds };
+      }
+    }
+  }
+
+  /**
+   * Advance one simulated frame with the keys held now and the view heading. Returns what the room
+   * view needs to copy the figure, or null while the scripted walker is in charge.
+   */
+  tick(input: PuppetInput, azimuth: number): PuppetFrame | null {
+    const dt = 1 / this.fps;
+    if (!this.enabled) {
+      const was = this.wasEnabled;
+      this.wasEnabled = false;
+      if (!was) return null;
+      this.sim.clearPuppet();
+      return { enabled: false, state: { ...this.puppet.state }, dt, action: null, target: null, limbs: {} };
+    }
+    this.wasEnabled = true;
+    const [w, d] = this.cfg.size;
+    if (this.action && (input.forward || input.right)) this.action = null; // walking ends an action
+    this.puppet.step(dt, this.action ? { forward: 0, right: 0 } : input, azimuth, [w, d]);
+    const current = this.action && { name: this.action.name, age: this.action.age };
+    this.sim.updatePuppet(this.puppet.state, dt, current, this.limbs);
+    const frame: PuppetFrame = {
+      enabled: true,
+      state: { ...this.puppet.state },
+      dt,
+      action: current,
+      target: this.puppet.target,
+      limbs: { ...this.limbs },
+    };
+    if (this.action) {
+      this.action.age += dt;
+      if (this.action.age >= this.action.seconds) this.action = null; // back to idle
+    }
+    return frame;
+  }
+}

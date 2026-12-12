@@ -5,7 +5,7 @@ import { defineConfig } from "vite";
 // Dev only: serve the repo's config/, calibration/ and assets/ under /repo/ so the sim reads the
 // same files the Python services read.
 const repoRoot = path.resolve(__dirname, "..");
-const allowed = ["config", "calibration", "assets"];
+const allowed = ["config", "calibration", "assets", "performances"];
 
 export default defineConfig({
   plugins: [

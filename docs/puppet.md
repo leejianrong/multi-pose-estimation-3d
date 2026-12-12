@@ -49,3 +49,15 @@ Open **Pose limbs by hand** under the action buttons. Each of the four limbs (le
 In the picture the left hand is out to the side, the right hand forward and the left foot raised; the pipeline still fuses one person, and the live MPJPE tile reads 30 mm. A score on many freeform poses in a headless run comes with MP3D-43.
 
 Not done: dragging the hands and feet in the 3D view (the sliders are the "or joint sliders" half of the card); the torso, head and individual joints are not posable.
+
+## Record and replay (MP3D-42)
+
+What you do to the figure can be saved and played back exactly.
+
+- **Record** (in the controls, once puppet mode is on) starts recording; **Stop and save** downloads `performance-<time>.json`. Only changes are stored: the keys held, the view heading and each command (click-to-walk, action, limb), tagged with the frame they happened on. The format is in `app/src/performance.ts` and `performances/example.json`; start recording while standing still, with no action running.
+- **Replay a file** in the controls plays one back in the live page; the figure ends where the performance ends.
+- **In a scenario:** `uv run python scripts/run_scenario.py --performance performances/example.json` (and `run_recorded.py --performance ...`) drives the headless sim from the file instead of the circle walk; its length sets the duration.
+
+Why replays are exact: movement and animation advance by a fixed 1/fps per frame (not wall time), and the live driver and the replay run the same `PuppetSession`. Tests: `app/src/performance.test.ts` (a replay equals the live run it came from, frame for frame, including the limbs and the action) and `tests/integration/test_performance_replay.py` (two headless renders give identical ground truth on all 120 frames, and the figure walks and poses as recorded).
+
+The example performance (walk, wave, sidestep, hand and foot posed, punch) through the whole pipeline: median MPJPE 24 mm, p95 40 mm, over 120 frames. The person-frame ratio was 0.61, because it starts at y = -1.5, where the default rig sees little of the floor (38% is covered by 2 or more cameras); so for a performance the run reports the ratio but does not gate on it, and the circle-walk baseline is not applied.
