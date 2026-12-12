@@ -10,6 +10,7 @@ the last good layout kept.
 # pyright: basic
 from __future__ import annotations
 
+import json
 import os
 from pathlib import Path
 
@@ -22,8 +23,15 @@ ROOT = Path(__file__).resolve().parent.parent
 MODULE = ROOT / "app" / "dist-editor" / "editor.js"
 START = Path(os.environ.get("POSESIM_DESIGN", DESIGNS_DIR / "default.json"))
 
+ROOM = json.loads((ROOT / "config" / "room.json").read_text())  # avatar, lighting, surfaces
+RENDER = json.loads((ROOT / "config" / "render.json").read_text())
+QUALITY = os.environ.get("POSESIM_QUALITY", "normal")  # the preview redraws on every edit
+PREVIEW = ROOT / "app" / "dist-preview" / "preview.js"
+
 if MODULE.exists():
     indah.register_component("posesim-editor", module=MODULE, events=["change"])
+if PREVIEW.exists():
+    indah.register_component("posesim-preview", module=PREVIEW)
 
 
 def build() -> indah.Session:
@@ -52,8 +60,8 @@ def build() -> indah.Session:
         status.set(f"saved {path.relative_to(ROOT)}" if path else "not saved")
         refresh()
 
-    if not MODULE.exists():
-        return indah.Session(indah.Text("Build the editor first: `npm run build:editor` in app/."))
+    if not (MODULE.exists() and PREVIEW.exists()):
+        return indah.Session(indah.Text("Build the modules first: `npm run build:setup` in app/."))
     page = indah.Column(
         children=[
             indah.Text(
@@ -68,6 +76,19 @@ def build() -> indah.Session:
                 errors=errors,
                 on_change=on_change,
             ),
+            indah.Card(
+                title="3D preview (drag to orbit; blue frustums are the cameras)",
+                children=[
+                    indah.custom(
+                        "posesim-preview",
+                        layout=layout,
+                        config=ROOM,
+                        render=RENDER,
+                        quality=QUALITY,
+                        repoBase="/repo",
+                    )
+                ],
+            ),
             indah.Row(
                 children=[
                     indah.TextInput(name, label="Design name", on_submit=on_save),
@@ -81,6 +102,11 @@ def build() -> indah.Session:
 
 
 app = indah.create_app(session_factory=build)
+# the preview fetches the avatar, textures and HDRI from the repo's assets, same-origin
+from starlette.routing import Mount  # type: ignore[import-not-found]  # noqa: E402
+from starlette.staticfiles import StaticFiles  # type: ignore[import-not-found]  # noqa: E402
+
+app.router.routes.append(Mount("/repo/assets", StaticFiles(directory=ROOT / "assets")))
 
 if __name__ == "__main__":
     indah.launch(app)

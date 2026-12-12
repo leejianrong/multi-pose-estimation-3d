@@ -12,6 +12,8 @@
     "build:feeder": "MODULE=feeder vite build -c vite.module.config.ts",
     "build:sound": "MODULE=sound vite build -c vite.module.config.ts",
     "build:editor": "MODULE=editor vite build -c vite.module.config.ts",
+    "build:preview": "MODULE=preview vite build -c vite.module.config.ts",
+    "build:setup": "npm run build:editor && npm run build:preview",
     "build:modules": "npm run build:room && npm run build:feeder && npm run build:sound && npm run build:editor",
     "test": "vitest run"
   },
