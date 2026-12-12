@@ -1,14 +1,26 @@
 /**
  * <posesim-puppet>: the controls for driving the figure by hand (MP3D-39). A switch turns puppet
  * mode on (the scripted walker stops); then W A S D or the arrow keys walk the figure relative to
- * the room view, and a click on the floor of the room view walks it there. Everything it does is
+ * the room view, and a click on the floor of the room view walks it there. The action buttons
+ * (crouch, sit, arms up, wave, dance, punch) play for a few seconds, then it returns to idle;
+ * walking cancels one. Everything it does is
  * sent as events (puppet-bus.ts); it has no props.
  */
 import { PUPPET_FRAME, sendCmd, type PuppetFrame } from "./puppet-bus";
 
+const ACTIONS: [string, string][] = [
+  ["crouch", "Crouch"],
+  ["sit", "Sit"],
+  ["arms_up", "Arms up"],
+  ["wave", "Wave"],
+  ["dance", "Dance"],
+  ["punch", "Punch"],
+];
+
 export default class PuppetControls extends HTMLElement {
   #status = document.createElement("div");
   #box = document.createElement("input");
+  #buttons: HTMLButtonElement[] = [];
 
   constructor() {
     super();
@@ -23,10 +35,23 @@ export default class PuppetControls extends HTMLElement {
     hint.style.cssText = "color:var(--muted,#667);font-size:12px";
     hint.textContent = "W A S D or the arrow keys walk it, relative to the room view; click the floor in the room view to walk there.";
     this.#status.style.cssText = "font:12px ui-monospace,monospace;color:var(--muted,#667);min-height:1.2em";
-    wrap.append(label, hint, this.#status);
+    const row = document.createElement("div");
+    row.style.cssText = "display:flex;gap:6px;flex-wrap:wrap";
+    for (const [name, text] of ACTIONS) {
+      const b = document.createElement("button");
+      b.textContent = text;
+      b.dataset.action = name;
+      b.disabled = true;
+      b.style.cssText = "padding:4px 10px;cursor:pointer";
+      b.addEventListener("click", () => sendCmd({ type: "action", name }));
+      this.#buttons.push(b);
+      row.append(b);
+    }
+    wrap.append(label, hint, row, this.#status);
     root.append(wrap);
     this.#box.addEventListener("change", () => {
       sendCmd({ type: "enable", on: this.#box.checked });
+      for (const b of this.#buttons) b.disabled = !this.#box.checked;
       if (!this.#box.checked) this.#status.textContent = "scripted walk";
     });
   }
@@ -45,6 +70,6 @@ export default class PuppetControls extends HTMLElement {
     if (!f.enabled) return;
     const s = f.state;
     const deg = Math.round((s.heading * 180) / Math.PI);
-    this.#status.textContent = `at (${s.x.toFixed(2)}, ${s.y.toFixed(2)}) m, facing ${deg} deg, ${s.speed > 0.05 ? "walking" : "standing"}`;
+    this.#status.textContent = `at (${s.x.toFixed(2)}, ${s.y.toFixed(2)}) m, facing ${deg} deg, ${f.action ? f.action.name : s.speed > 0.05 ? "walking" : "standing"}`;
   };
 }

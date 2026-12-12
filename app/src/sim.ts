@@ -5,8 +5,10 @@ import { loadEnvironment } from "./lighting";
 import type { NamedCondition, NamedLevel } from "./render";
 import type { SculptureObject } from "./objects";
 import type { Pt } from "./proximity";
+import { solveTwoBone, type V3 } from "./limb-ik";
+import type { ActiveAction } from "./puppet-bus";
 import type { PuppetState } from "./puppet";
-import type { GtSkeleton, RoomConfig, SurfaceTextures } from "./types";
+import type { ActionSpec, GtSkeleton, RoomConfig, SurfaceTextures } from "./types";
 
 THREE.Object3D.DEFAULT_UP.set(0, 0, 1); // room frame: Z up, +Y front
 
@@ -194,7 +196,10 @@ export class Sim {
     this.duration = walk.duration;
     this.mixer.clipAction(walk).play();
     // The clips the controlled figure blends between; all run, and weights pick which is visible.
-    for (const [name, clipName] of Object.entries(this.cfg.avatar.puppet.clips)) {
+    const { clips, actions } = this.cfg.avatar.puppet;
+    const wanted: Record<string, string> = { ...clips };
+    for (const [name, spec] of Object.entries(actions)) if (spec.clip) wanted[name] = spec.clip;
+    for (const [name, clipName] of Object.entries(wanted)) {
       const clip = THREE.AnimationClip.findByName(anims.animations, clipName);
       if (!clip) throw new Error(`clip ${clipName} not found in ${animationUrl}`);
       const a = this.mixer.clipAction(clip);
@@ -254,15 +259,25 @@ export class Sim {
     return this.puppetMode;
   }
 
+  /** How long an action lasts, in seconds: its configured time, else its clip's own length. */
+  actionSeconds(name: string): number {
+    const spec = this.cfg.avatar.puppet.actions[name];
+    if (!spec) return 0;
+    return spec.seconds ?? this.actions[name]?.getClip().duration ?? 1;
+  }
+
   /**
-   * Put the figure where the puppet is and advance its animation by `dt`. `action` (a key of
-   * avatar.puppet.clips) overrides the walk/idle choice. Deterministic: the same states and dts
-   * give the same frames.
+   * Put the figure where the puppet is and advance its animation by `dt`. `action` is the action
+   * in progress, if any: a clip is blended in (restarted at age 0), arms are posed by IK.
+   * Deterministic: the same states and dts give the same frames.
    */
-  updatePuppet(p: PuppetState, dt: number, action: string | null = null): void {
+  updatePuppet(p: PuppetState, dt: number, action: ActiveAction | null = null): void {
     this.puppetMode = true;
     const cfg = this.cfg.avatar;
-    const want = action && this.actions[action] ? action : p.speed > 0.05 ? "walk" : "idle";
+    const spec = action ? cfg.puppet.actions[action.name] : undefined;
+    const clipped = spec?.clip && this.actions[action!.name] ? action!.name : null;
+    const want = clipped ?? (p.speed > 0.05 ? "walk" : "idle");
+    if (clipped && action!.age < dt * 0.5) this.actions[clipped].time = 0; // a fresh press starts the clip over
     const rate = dt / Math.max(cfg.puppet.blend_s, 1e-3);
     for (const [name, a] of Object.entries(this.actions)) {
       const target = name === want ? 1 : 0;
@@ -275,6 +290,75 @@ export class Sim {
     this.avatar.rotation.z = p.heading + this.yawOffset;
     this.avatarShadow?.position.set(p.x, p.y, 0.004);
     this.avatar.updateMatrixWorld(true);
+    this.poseArms(spec ?? null, action?.age ?? 0, p.heading, rate);
+  }
+
+  private armWeight = { left: 0, right: 0 };
+  private armSpec: ActionSpec | null = null;
+  private armAge = 0;
+
+  /** Pose the arms an action asks for by IK, fading in and out; the animation drives the rest. */
+  private poseArms(spec: ActionSpec | null, age: number, heading: number, rate: number): void {
+    if (spec?.arms) {
+      this.armSpec = spec;
+      this.armAge = age;
+    }
+    const active = this.armSpec;
+    if (!active) return;
+    let any = false;
+    for (const side of ["left", "right"] as const) {
+      const goal = spec?.arms?.[side] ? 1 : 0;
+      const w = this.armWeight[side];
+      this.armWeight[side] = w + Math.max(-rate, Math.min(rate, goal - w));
+      if (this.armWeight[side] > 0) {
+        any = true;
+        this.reach(side, active, this.armAge, heading, this.armWeight[side]);
+      }
+    }
+    if (!any) this.armSpec = null;
+  }
+
+  /** Move one arm toward the action's hand position by weight `w` (0 = as animated). */
+  private reach(side: "left" | "right", spec: ActionSpec, age: number, heading: number, w: number): void {
+    const idx = (side === "left") !== this.swapSides ? 0 : 1;
+    const upper = this.nodes[BONES.shoulder[idx]];
+    const lower = this.nodes[BONES.elbow[idx]];
+    const hand = this.nodes[BONES.wrist[idx]];
+    const goal = spec.arms?.[side];
+    if (!goal) return;
+    const S = upper.getWorldPosition(new THREE.Vector3());
+    const E0 = lower.getWorldPosition(new THREE.Vector3());
+    const W0 = hand.getWorldPosition(new THREE.Vector3());
+    const l1 = S.distanceTo(E0);
+    const l2 = E0.distanceTo(W0);
+    const fwd = new THREE.Vector3(Math.cos(heading), Math.sin(heading), 0);
+    const right = new THREE.Vector3(Math.sin(heading), -Math.cos(heading), 0);
+    const wig = spec.wiggle?.[side] ?? [0, 0, 0];
+    const osc = Math.sin(2 * Math.PI * (spec.hz ?? 1) * age);
+    const f = goal[0] + wig[0] * osc;
+    const r = goal[1] + wig[1] * osc;
+    const u = goal[2] + wig[2] * osc;
+    const L = l1 + l2;
+    const want = S.clone().addScaledVector(fwd, f * L).addScaledVector(right, r * L).add(new THREE.Vector3(0, 0, u * L));
+    const T = W0.clone().lerp(want, w);
+    const out = (side === "left" ? -1 : 1) * 0.7; // the elbow points down and outward
+    const pole = new THREE.Vector3(0, 0, -1).addScaledVector(right, out);
+    const E = new THREE.Vector3(...solveTwoBone(S.toArray() as V3, T.toArray() as V3, l1, l2, pole.toArray() as V3));
+    this.aim(upper, S, E0, E);
+    const E1 = lower.getWorldPosition(new THREE.Vector3());
+    const W1 = hand.getWorldPosition(new THREE.Vector3());
+    const reach = T.clone().sub(E1);
+    const endGoal = E1.clone().addScaledVector(reach.normalize(), l2);
+    this.aim(lower, E1, W1, endGoal);
+  }
+
+  /** Rotate `bone` (at `from`) so the point that is at `now` moves to `want`. */
+  private aim(bone: THREE.Object3D, from: THREE.Vector3, now: THREE.Vector3, want: THREE.Vector3): void {
+    const dq = new THREE.Quaternion().setFromUnitVectors(now.clone().sub(from).normalize(), want.clone().sub(from).normalize());
+    const world = bone.getWorldQuaternion(new THREE.Quaternion()).premultiply(dq);
+    const parent = bone.parent!.getWorldQuaternion(new THREE.Quaternion());
+    bone.quaternion.copy(parent.invert().multiply(world));
+    bone.updateMatrixWorld(true);
   }
 
   /** Walk a circle of path_radius around the room centre; t in seconds. */

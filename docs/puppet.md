@@ -27,3 +27,15 @@ The picture is from the live demo after a click-to-walk: one person fused in 3D,
 The feeder owns the figure; the room view receives each frame's state and moves its own copy of the avatar, so the dashboard shows it too.
 
 Limits: the figure walks through sculptures (only the room walls stop it); the simulated clock steps by 1/fps per frame, so on a slow machine the figure moves slowly in wall time but identically in sim time.
+
+## Action buttons (MP3D-40)
+
+Crouch, Sit, Arms up, Wave, Dance and Punch sit under the checkbox once puppet mode is on. Each plays for a few seconds, blends back to idle, and is cancelled by walking. The list, clips and durations are `avatar.puppet.actions` in `config/room.json`; a test (`tests/unit/test_puppet_config.py`) checks every clip exists in the animation library.
+
+- **Crouch, sit, dance, punch** blend in a clip of the Quaternius library (`Crouch_Idle_Loop`, `Sitting_Idle_Loop`, `Dance_Loop`, `Punch_Jab`). There is no chair, so the figure sits in the air.
+- **Arms up and wave** have no clip in the library, so the arms are posed by a two-bone IK solver (`app/src/limb-ik.ts`, tested): the hand goes to a spot given in arm lengths from the shoulder, in the figure's own frame, the elbow bends down and outward, and the pose fades in and out. Wave adds a side-to-side wiggle at 2.5 Hz. The same solver is what the direct limb posing (MP3D-41) builds on.
+- Ground truth follows the posed bones, so MPJPE stays meaningful during an action.
+
+![Arms up, seen by the cameras](img/puppet-arms-up.png)
+
+![Waving](img/puppet-wave.png)
