@@ -39,3 +39,13 @@ Crouch, Sit, Arms up, Wave, Dance and Punch sit under the checkbox once puppet m
 ![Arms up, seen by the cameras](img/puppet-arms-up.png)
 
 ![Waving](img/puppet-wave.png)
+
+## Posing limbs by hand (MP3D-41)
+
+Open **Pose limbs by hand** under the action buttons. Each of the four limbs (left and right hand, left and right foot) has a checkbox and three sliders: how far the hand or foot reaches forward, to the right and up, in limb lengths from the shoulder or hip, in the figure's own frame. Ticking a limb hands it to the IK solver (`limb-ik.ts`, shared with the action buttons); unticking gives it back to the animation. Limbs fade in and out like the actions. A hand-set limb wins over an action's pose (`limb-goals.ts`, tested). The elbows bend down and outward, the knees forward.
+
+![Freeform pose: right hand forward, left hand out, left foot raised](img/puppet-limbs.png)
+
+In the picture the left hand is out to the side, the right hand forward and the left foot raised; the pipeline still fuses one person, and the live MPJPE tile reads 30 mm. A score on many freeform poses in a headless run comes with MP3D-43.
+
+Not done: dragging the hands and feet in the 3D view (the sliders are the "or joint sliders" half of the card); the torso, head and individual joints are not posable.

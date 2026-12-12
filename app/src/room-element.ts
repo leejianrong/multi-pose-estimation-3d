@@ -104,7 +104,7 @@ export default class RoomView extends HTMLElement {
   #onPuppet = (e: Event): void => {
     const f = (e as CustomEvent<PuppetFrame>).detail;
     if (!this.#sim) return;
-    if (f.enabled) this.#sim.updatePuppet(f.state, f.dt, f.action);
+    if (f.enabled) this.#sim.updatePuppet(f.state, f.dt, f.action, f.limbs);
     else this.#sim.clearPuppet();
     this.#showTarget(f.enabled ? f.target : null);
     this.#dirty = true;
