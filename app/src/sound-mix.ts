@@ -1,9 +1,15 @@
 import { BOUNDARIES } from "./proximity";
+import { panFromStereo, speakerGains, stereoOf, type SpeakerLaw } from "./spatial-mix";
+import type { LayoutSpeaker } from "./types";
 
 /** One object's audio output; the mixer talks to this, so the weighting is testable without a sound card. */
 export interface Voice {
   setGain(g: number): void; // 0..1
   setPan(p: number): void; // -1 left .. 1 right
+  /** Gain per speaker, for voices that feed each speaker separately (called when speakers or positions change). */
+  setSpeakerGains?(gains: number[]): void;
+  /** The speaker set changed: rewire to one output per speaker. */
+  setSpeakers?(speakers: LayoutSpeaker[]): void;
 }
 
 const SILENT_AT = BOUNDARIES.find((b) => b.zone === "near")!.max; // beyond "near" an object is quiet
@@ -25,9 +31,48 @@ export function pulseIntensity(gain: number, tSec: number): number {
   return gain * (0.5 + 0.5 * Math.sin(2 * Math.PI * 1.5 * tSec)) * 0.9;
 }
 
+export interface SpatialSetup {
+  speakers: LayoutSpeaker[];
+  law: SpeakerLaw;
+}
+
 export class ProximityMixer {
-  constructor(private objects: { id: string; x: number; voice: Voice }[], halfWidth: number) {
-    for (const o of objects) o.voice.setPan(panFor(o.x, halfWidth));
+  private spatial?: SpatialSetup;
+
+  /** `x`/`y` place each object; with `spatial` the pan comes from the speakers, otherwise from x alone. */
+  constructor(
+    private objects: { id: string; x: number; y?: number; voice: Voice }[],
+    private halfWidth: number,
+    spatial?: SpatialSetup,
+  ) {
+    this.spatial = spatial;
+    this.route();
+    this.place();
+  }
+
+  /** Speakers were added, moved or removed: recompute every voice's mix. */
+  setSpeakers(speakers: LayoutSpeaker[]): void {
+    if (this.spatial) this.spatial = { ...this.spatial, speakers };
+    this.route();
+    this.place();
+  }
+
+  private route(): void {
+    if (this.spatial) for (const o of this.objects) o.voice.setSpeakers?.(this.spatial.speakers);
+  }
+
+  private place(): void {
+    for (const o of this.objects) {
+      const sp = this.spatial;
+      if (!sp || sp.speakers.length === 0) {
+        o.voice.setPan(panFor(o.x, this.halfWidth));
+        continue;
+      }
+      const gains = speakerGains([o.x, o.y ?? 0], sp.speakers, sp.law);
+      o.voice.setSpeakerGains?.(gains);
+      const { left, right } = stereoOf(gains, sp.speakers);
+      o.voice.setPan(panFromStereo(left, right));
+    }
   }
 
   /** `distances`: closest person to each object in metres; a missing object has nobody near. Returns gains. */

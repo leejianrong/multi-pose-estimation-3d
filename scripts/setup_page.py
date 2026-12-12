@@ -101,6 +101,12 @@ def build_setup(
                 children=[indah.custom("posesim-designer", spec=selected, on_change=on_design)],
             ),
             indah.Card(
+                title="Sound preview (spatial mix over your speakers)",
+                children=[
+                    indah.custom("posesim-mixpreview", layout=layout_sig, config=room_cfg),
+                ],
+            ),
+            indah.Card(
                 title="3D preview (drag to orbit; blue frustums are the cameras)",
                 children=[
                     indah.custom(

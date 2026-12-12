@@ -58,7 +58,7 @@ def blank_png(w: int, h: int, rgb: tuple[int, int, int]) -> bytes:
     )
 
 
-MODULE_NAMES = ("room", "feeder", "sound", "editor", "preview", "designer", "reload")
+MODULE_NAMES = ("room", "feeder", "sound", "editor", "preview", "designer", "mixpreview", "reload")
 MODULES = {name: ROOT / "app" / f"dist-{name}" / f"{name}.js" for name in MODULE_NAMES}
 HAVE_MODULES = all(p.exists() for p in MODULES.values())  # built by `npm run build:modules` in app/
 if HAVE_MODULES:
@@ -91,6 +91,7 @@ class LiveContext:
             "services": {"nodes": dict(plan.node_ports), "fusion": plan.fusion_port},
         }
         self.objects = [o.model_dump(mode="json") for o in layout.objects]
+        self.speakers = [s.model_dump(mode="json") for s in layout.speakers]
         self.calibs = [c.model_dump() for c in layout_to_calibrations(layout)]
         self.tile = blank_png(self.W // 4, self.H // 4, (24, 28, 36))
         self.map = blank_png(int(self.RW * 60), int(self.RH * 60), (24, 28, 36))
@@ -306,7 +307,13 @@ def build_live(
                     host=HOST,
                     fps=10,
                 ),
-                indah.custom("posesim-sound", config=ctx.room, objects=ctx.objects, host=HOST),
+                indah.custom(
+                    "posesim-sound",
+                    config=ctx.room,
+                    objects=ctx.objects,
+                    speakers=ctx.speakers,
+                    host=HOST,
+                ),
             ],
         )
         if HAVE_MODULES
