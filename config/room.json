@@ -189,5 +189,47 @@
     "rolloff": 1.5,
     "min_distance_m": 0.5,
     "source_height_m": 0.5
-  }
+  },
+  "action_sounds": {
+    "crouch": {
+      "synth": "membrane",
+      "note": "C2",
+      "duration_s": 0.9,
+      "gain": 0.7
+    },
+    "sit": {
+      "synth": "fm",
+      "note": "G2",
+      "duration_s": 1.4,
+      "gain": 1.0
+    },
+    "arms_up": {
+      "synth": "synth",
+      "wave": "sawtooth",
+      "note": "C4",
+      "glide_to": "C6",
+      "duration_s": 1.2,
+      "gain": 0.5
+    },
+    "wave": {
+      "synth": "am",
+      "note": "E5",
+      "duration_s": 0.8,
+      "gain": 1.0
+    },
+    "punch": {
+      "synth": "noise",
+      "duration_s": 0.15,
+      "gain": 0.9
+    },
+    "jump": {
+      "synth": "synth",
+      "wave": "square",
+      "note": "A4",
+      "glide_to": "A5",
+      "duration_s": 0.25,
+      "gain": 0.45
+    }
+  },
+  "action_sound_latency_ms": 150
 }

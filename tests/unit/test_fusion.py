@@ -111,3 +111,58 @@ def test_frame_ids_jumping_far_back_restart_even_without_a_gap():
     fusion = Fusion(CALIBS)
     feed(fusion, range(300, 310), t0=100.0)
     assert feed(fusion, range(0, 5), t0=101.0) == list(range(5))
+
+
+# --- gesture events ride along on /gestures (MP3D-50) ---------------------------------------
+
+
+class _Viewer:
+    def __init__(self):
+        self.sent: list[str] = []
+
+    async def send(self, data: str) -> None:
+        self.sent.append(data)
+
+
+def _crouch_skeleton(frame_id: int):
+    import sys
+    from pathlib import Path
+
+    sys.path.insert(0, str(Path(__file__).parent))
+    from skeletons import crouching, skeleton, standing
+
+    return skeleton(frame_id, crouching() if frame_id >= 5 else standing(), fps=10)
+
+
+def test_fusion_sends_gesture_events_to_gesture_viewers_only():
+    import asyncio
+    import json
+    from pathlib import Path
+
+    from posesim.gestures import load_config
+
+    cfg = load_config(Path(__file__).resolve().parents[2] / "config" / "gestures.json")
+    f = Fusion(CALIBS, gestures=cfg)
+    gest, skel_viewer = _Viewer(), _Viewer()
+    f.gesture_viewers.add(gest)  # type: ignore[arg-type]
+    f.subscribers.add(skel_viewer)  # type: ignore[arg-type]
+
+    async def go():
+        for i in range(25):
+            await f.publish(_crouch_skeleton(i))
+
+    asyncio.run(go())
+    events = [json.loads(m) for m in gest.sent]
+    assert [(e["gesture"], e["phase"]) for e in events] == [("crouch", "start")]
+    assert all("gesture" not in json.loads(m) for m in skel_viewer.sent)  # skeletons stay skeletons
+    assert len(skel_viewer.sent) == 25
+
+
+def test_fusion_without_a_gesture_config_still_publishes_skeletons():
+    import asyncio
+
+    f = Fusion(CALIBS)
+    v = _Viewer()
+    f.subscribers.add(v)  # type: ignore[arg-type]
+    asyncio.run(f.publish(_crouch_skeleton(1)))
+    assert len(v.sent) == 1

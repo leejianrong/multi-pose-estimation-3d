@@ -71,6 +71,8 @@ export interface RoomConfig {
   };
   lighting: { hdri: string; environment_intensity: number; exposure: number };
   audio: { rolloff: number; min_distance_m: number; source_height_m: number };
+  action_sounds: Record<string, import("./action-sound").ActionPatch>;
+  action_sound_latency_ms: number;
 }
 
 export type Joint3 = [number, number, number];
