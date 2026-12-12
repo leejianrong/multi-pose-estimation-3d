@@ -77,3 +77,47 @@ def test_the_replayed_figure_actually_moves_and_poses(runs):
     # the left hand hangs by the side until frame 78, then a hand-set limb puts it out
     assert reach(70) < 0.2
     assert reach(95) > reach(70) + 0.15
+
+
+def test_the_ground_truth_is_a_rigid_skeleton_even_when_limbs_are_posed_by_ik(runs):
+    """Bone lengths stay the same on every frame: IK moves joints, it never stretches the rig."""
+    gt = runs[0]["gt_by_frame"]
+    bones = [(5, 7), (7, 9), (6, 8), (8, 10), (11, 13), (13, 15), (12, 14), (14, 16)]
+
+    def length(f: str, a: int, b: int) -> float:
+        p, q = gt[f][a], gt[f][b]
+        return sum((x - y) ** 2 for x, y in zip(p, q, strict=True)) ** 0.5
+
+    for a, b in bones:
+        lengths = [length(str(f), a, b) for f in range(len(gt))]
+        assert max(lengths) - min(lengths) < 0.02, (a, b, min(lengths), max(lengths))
+
+
+def test_a_hand_set_limb_ends_where_it_was_told_to(runs):
+    """After the fade-in the left wrist is at its goal: shoulder + reach * [forward, right, up]."""
+    import math
+
+    gt, labels = runs[0]["gt_by_frame"], runs[0]["labels_by_frame"]
+    frame = "100"  # the goal was set at frame 78
+    goal = labels[frame]["limbs"]["left_hand"]
+    heading = labels[frame]["heading"]
+    s, e, w = (gt[frame][i] for i in (5, 7, 9))
+    reach = math.dist(s, e) + math.dist(e, w)
+    fwd = (math.cos(heading), math.sin(heading))
+    right = (math.sin(heading), -math.cos(heading))
+    want = (
+        s[0] + reach * (goal[0] * fwd[0] + goal[1] * right[0]),
+        s[1] + reach * (goal[0] * fwd[1] + goal[1] * right[1]),
+        s[2] + reach * goal[2],
+    )
+    assert math.dist(w, want) < 0.03
+
+
+def test_the_labels_name_the_activity_of_every_frame(runs):
+    labels = runs[0]["labels_by_frame"]
+    assert len(labels) == 120
+    assert labels["5"]["activity"] == "walk"
+    assert labels["30"]["activity"] == "wave"  # frames 22 to 52
+    assert labels["70"]["activity"] == "idle"  # keys released at 67
+    assert labels["60"]["activity"] == "walk"
+    assert labels["105"]["activity"] == "punch"

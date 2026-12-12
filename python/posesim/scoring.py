@@ -49,3 +49,17 @@ def score(
         "mpjpe_median_mm": statistics.median(errors) if errors else None,
         "mpjpe_p95_mm": errors[min(len(errors) - 1, int(0.95 * len(errors)))] if errors else None,
     }
+
+
+def score_by_label(
+    skeletons: Iterable[Skeleton3D],
+    gt_by_frame: Mapping[int, Sequence[Sequence[float] | None]],
+    labels_by_frame: Mapping[int, Mapping[str, object]],
+) -> dict[str, dict[str, float | int | None]]:
+    """`score` per activity (walk, idle, wave, ...): where does the pipeline do worse?"""
+    groups: dict[str, list[Skeleton3D]] = {}
+    for skel in skeletons:
+        label = labels_by_frame.get(skel.frame_id)
+        if label is not None:
+            groups.setdefault(str(label["activity"]), []).append(skel)
+    return {name: score(group, gt_by_frame) for name, group in sorted(groups.items())}

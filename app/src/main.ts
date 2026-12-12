@@ -3,6 +3,7 @@ import { Dashboard } from "./dashboard";
 import { buildSculpture, type ObjectSpec } from "./objects";
 import { ZoneTracker, distanceToPolygon, pelvisXY } from "./proximity";
 import { resolveCondition, resolveLevel, type ConditionsConfig, type RenderConfig } from "./render";
+import { frameLabel, type FrameLabel } from "./labels";
 import { PerformancePlayer, parsePerformance } from "./performance";
 import { PuppetSession } from "./puppet-session";
 import { Sim } from "./sim";
@@ -60,15 +61,16 @@ async function renderOffline(
   fps: number,
   duration: number,
   quality: string,
-  pose: (frame: number) => void,
+  pose: (frame: number) => FrameLabel,
 ): Promise<void> {
   const save = (window as unknown as { __saveFrame: (cam: string, frame: number, b64: string) => Promise<void> }).__saveFrame;
   const streamer = new Streamer(calibs, null);
   const gt: Record<number, GtSkeleton> = {};
+  const labels: Record<number, FrameLabel> = {};
   const t0 = performance.now();
   const frames = Math.round(duration * fps);
   for (let i = 0; i < frames; i++) {
-    pose(i); // sim clock, so the recording does not depend on how long rendering took
+    labels[i] = pose(i); // sim clock, so the recording does not depend on how long rendering took
     gt[i] = sim.groundTruth();
     const { packets } = await streamer.render(sim.scene, i);
     for (const { rig, jpeg } of packets) {
@@ -88,6 +90,8 @@ async function renderOffline(
     render_total_s: (performance.now() - t0) / 1000,
     render_stage_ms: streamer.stats.summary(),
     gt_by_frame: gt,
+    labels_by_frame: labels,
+    performance: q.get("performance"),
   };
   document.title = "DONE";
 }
@@ -117,7 +121,11 @@ async function main(): Promise<void> {
   const perfPath = q.get("performance");
   const perf = perfPath ? parsePerformance(await json<unknown>(`/repo/${perfPath}`)) : null;
   const player = perf && new PerformancePlayer(perf, new PuppetSession(sim, cfg, camFps, perf.start));
-  const pose = (frame: number) => (player ? void player.step(frame) : sim.update(frame / camFps));
+  const pose = (frame: number): FrameLabel => {
+    if (player) return frameLabel(player.step(frame));
+    sim.update(frame / camFps);
+    return frameLabel(null);
+  };
   const runSeconds = perf ? perf.frames / camFps : duration;
   if (q.get("render") !== null) return renderOffline(sim, calibs, camFps, runSeconds, level.name, pose);
   const streamer = new Streamer(calibs, cfg.services.nodes, host);
@@ -170,6 +178,7 @@ async function main(): Promise<void> {
   dash.banner = "";
   await new Promise((r) => setTimeout(r, 500));
 
+  const labels: Record<number, FrameLabel> = {};
   let frameId = 0;
   let busy = false;
   const maxFrames = Math.round(runSeconds * camFps);
@@ -177,7 +186,7 @@ async function main(): Promise<void> {
     if (busy) return;
     busy = true;
     const t = frameId / camFps; // sim clock: deterministic regardless of wall pacing
-    pose(frameId);
+    labels[frameId] = pose(frameId);
     const gt = sim.groundTruth();
     const bitmaps = await streamer.capture(sim.scene, frameId, t);
     dash.onFrameSent(frameId, gt, bitmaps);
@@ -186,7 +195,7 @@ async function main(): Promise<void> {
     if (scenario && frameId >= maxFrames) {
       clearInterval(timer);
       await new Promise((r) => setTimeout(r, 3000)); // let the pipeline drain
-      (window as unknown as { __report: unknown }).__report = { ...dash.report(), quality: level.name };
+      (window as unknown as { __report: unknown }).__report = { ...dash.report(), quality: level.name, labels_by_frame: labels };
       document.title = "DONE";
     }
   };
