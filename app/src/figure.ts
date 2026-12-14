@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { actionSeconds, liftAt, segmentAt } from "./action-timeline";
 import { contactShadow } from "./contact-shadow";
-import { pathAt, type CrowdPath } from "./crowd";
+import { walkerAt, type WalkerPath } from "./crowd";
 import { solveTwoBone, type V3 } from "./limb-ik";
 import { LIMBS, limbGoals, type LimbGoals, type LimbName, type ManualGoals } from "./limb-goals";
 import type { PuppetState } from "./puppet";
@@ -49,7 +49,7 @@ export class Figure {
   constructor(
     private cfg: RoomConfig,
     contactShadows: boolean,
-    public path: CrowdPath,
+    public path: WalkerPath,
   ) {
     if (contactShadows) this.shadow = contactShadow(0.45, 0.45, 0.5);
   }
@@ -234,7 +234,7 @@ export class Figure {
   /** Walk this figure's ring (the original circle for figure 0); t in seconds. Does nothing while puppeted. */
   update(t: number): void {
     if (this.puppetMode) return;
-    const at = pathAt(this.path, t);
+    const at = walkerAt(this.path, t);
     this.avatar.position.set(at.x, at.y, 0);
     this.avatar.rotation.z = at.heading + this.yawOffset; // facing the tangent
     this.shadow?.position.set(at.x, at.y, 0.004);

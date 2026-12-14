@@ -49,3 +49,24 @@ Tests (`tests/unit/test_scoring_multi.py`): perfect estimates give zero error an
 | person 0 / 1 / 2 | 65 / 74 / 60 mm | 255 / 282 / 263 mm | 5 / 5 / 2 | | |
 
 The median is inside the 80 mm target the epic sets, but the tail is long and the ids do not hold: 12 switches in 20 s against a target of 0. Node capacity in the same run was 8.6 to 9.7 FPS per node, under 10, as `docs/capacity.md` warned. These are the numbers MP3D-58 has to move.
+
+# Crossing scenarios (MP3D-58)
+
+`uv run python scripts/run_crossing.py` renders three and five people walking back and forth along lines through the middle of the room (`?people=N&layout=crossing`, `crossingPaths` in `app/src/crowd.ts`: every pair of lines crosses, and start phases are drawn so nobody comes within 0.4 m of anybody else for the first 15 s), replays them through the real camera nodes, fusion and tracker, scores them with `score_multi`, and checks the targets in `config/fusion.json` (`crowd_targets`: median MPJPE 80 mm, 0 ID switches, node capacity 10 FPS). It exits 1 and names each failed check; `tests/unit/test_run_crossing.py` covers the exit code and `test_scenario_checks.py` the checks.
+
+The paths only stay 0.4 m apart for 15 s: with five walkers going back and forth, every pair crosses repeatedly and a longer clear stretch could not be found (a random draw never works, a one-at-a-time draw works to about 15 s). The default duration is 15 s.
+
+## Result, seed 1, realistic quality: both scenarios miss
+
+| | median MPJPE | p95 | ID switches | misses | false positives | node capacity (FPS) |
+| --- | --- | --- | --- | --- | --- | --- |
+| 3 people | 46 mm (pass) | 214 mm | 5 (target 0) | 69 of 450 | 24 | 9.1 to 11.3 (cam1 fails) |
+| 5 people | 88 mm (target 80) | 402 mm | 30 (target 0) | 321 of 750 | 51 | 4.2 to 6.2 |
+
+The miss is recorded, not tuned away. What the numbers say:
+
+- **Most ID switches follow missed frames.** Five people were unmatched in 43% of person-frames: a walker hidden behind another or out of two views has no skeleton, and the tracker coasts for only 0.5 s before it drops them and hands out a new id when they reappear. Fusion needs two views and nothing yet bridges longer occlusions (the single-view lift of MP3D-55 is off).
+- **Accuracy holds at three people** (46 mm, inside the target) **and degrades at five** (88 mm, tail 400 mm), where partial views and mismatched joints grow.
+- **Node capacity is the CPU.** RTMPose runs on every box every frame, so cost grows with people; this machine gives about 10 FPS per node at three and 4 to 6 at five (`docs/capacity.md`). Reaching 10 FPS at five needs more threads per node, a faster machine, or running pose on fewer frames.
+
+Levers, for a follow-up card: turn on `single_view` with the tracker so an occluded person is held by a lifted skeleton instead of dropped; a longer coast (with a larger gate) trading ghosts for fewer switches; appearance cues in the match; and more threads per node.

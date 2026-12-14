@@ -103,3 +103,52 @@ def test_baseline_file_gives_the_level_and_the_allowed_rise():
     assert baseline_for(cfg, "realistic") == BASELINE
     assert baseline_for(cfg, "draft") is None
     assert baseline_for(cfg, "realistic", "dim") is None  # dim light is allowed to be worse
+
+
+# --- multi-person scenarios (MP3D-58) ---------------------------------------------------------
+
+from posesim.scenario_checks import multi_checks  # noqa: E402
+
+MULTI_TARGETS = {"mpjpe_median_mm_max": 80.0, "id_switches_max": 0, "node_fps_min": 10.0}
+
+
+def multi_report(mpjpe=60.0, switches=0, cap_ms=None):
+    cap_ms = cap_ms or {"cam0": 50.0, "cam1": 60.0}
+    return {
+        "multi": {"mpjpe_median_mm": mpjpe, "id_switches": switches},
+        "stage_ms": {
+            "nodes": {c: {"node_total_ms": {"median_ms": ms}} for c, ms in cap_ms.items()}
+        },
+    }
+
+
+def test_a_multi_person_run_that_meets_every_target_passes():
+    assert all(multi_checks(multi_report(), MULTI_TARGETS, ["cam0", "cam1"]).values())
+
+
+def test_each_multi_person_target_fails_on_its_own():
+    t, cams = MULTI_TARGETS, ["cam0", "cam1"]
+    assert multi_checks(multi_report(mpjpe=95.0), t, cams) == {
+        "mpjpe_median": False,
+        "id_switches": True,
+        "node_capacity": True,
+    }
+    assert multi_checks(multi_report(switches=1), t, cams)["id_switches"] is False
+    assert (
+        multi_checks(multi_report(cap_ms={"cam0": 50.0, "cam1": 150.0}), t, cams)["node_capacity"]
+        is False
+    )
+
+
+def test_no_matched_people_fails_the_accuracy_check():
+    assert (
+        multi_checks(multi_report(mpjpe=None), MULTI_TARGETS, ["cam0", "cam1"])["mpjpe_median"]
+        is False
+    )
+
+
+def test_a_node_that_never_reported_fails_capacity():
+    assert (
+        multi_checks(multi_report(), MULTI_TARGETS, ["cam0", "cam1", "cam2"])["node_capacity"]
+        is False
+    )

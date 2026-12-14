@@ -6,7 +6,7 @@ import { loadEnvironment } from "./lighting";
 import type { NamedCondition, NamedLevel } from "./render";
 import type { SculptureObject } from "./objects";
 import type { Pt } from "./proximity";
-import { crowdPaths } from "./crowd";
+import { crossingPaths, crowdPaths } from "./crowd";
 import { Figure } from "./figure";
 import type { ManualGoals } from "./limb-goals";
 import type { ActiveAction } from "./puppet-bus";
@@ -149,12 +149,16 @@ export class Sim {
    * copy bound by bone name. Figure 0 walks the original circle (or is the puppet); the others walk
    * seeded rings of their own, see crowd.ts. `clip` is the scripted walk.
    */
-  async load(url: string, animationUrl: string, clip: string, people = 1, seed = 0): Promise<void> {
+  async load(url: string, animationUrl: string, clip: string, people = 1, seed = 0, layout: "rings" | "crossing" = "rings"): Promise<void> {
     const loader = new GLTFLoader();
     const [gltf, anims] = await Promise.all([loader.loadAsync(url), loader.loadAsync(animationUrl)]);
     const { path_radius: radius, speed_mps: speed } = this.cfg.avatar;
     const maxRadius = Math.min(this.cfg.size[0], this.cfg.size[1]) / 2 - 0.5;
-    const paths = crowdPaths(people, seed, { radius, speed }, maxRadius);
+    const [W, D] = this.cfg.size;
+    const paths =
+      layout === "crossing" && people > 1
+        ? crossingPaths(people, seed, { halfX: W / 2 - 0.8, halfY: D / 2 - 0.8 })
+        : crowdPaths(people, seed, { radius, speed }, maxRadius);
     paths.forEach((path, i) => {
       const fig = new Figure(this.cfg, this.level.contact_shadows, path);
       fig.attach(i === 0 ? gltf.scene : cloneSkinned(gltf.scene), anims, clip, animationUrl);
