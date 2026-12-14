@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import contextlib
+import json
 import os
 import time
 from collections.abc import Iterator
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol
 
@@ -13,6 +15,7 @@ import numpy as np
 
 from .messages import Person2D
 
+POSE_CONFIG = Path(__file__).resolve().parents[2] / "config" / "pose.json"
 DET_URL = (
     "https://download.openmmlab.com/mmpose/v1/projects/rtmposev1/onnx_sdk/"
     "yolox_tiny_8xb8-300e_humanart-6f3252f9.zip"
@@ -78,6 +81,72 @@ def _bbox_from_keypoints(kp: np.ndarray, sc: np.ndarray, shape: tuple[int, ...])
     ]
 
 
+@dataclass
+class TrackedBox:
+    """A person's box between detector runs, with the pose score it last had and how many
+    detector rounds in a row have missed it."""
+
+    box: list[float]
+    score: float
+    misses: int = 0
+
+
+def _iou(a: list[float], b: list[float]) -> float:
+    iw = min(a[2], b[2]) - max(a[0], b[0])
+    ih = min(a[3], b[3]) - max(a[1], b[1])
+    if iw <= 0 or ih <= 0:
+        return 0.0
+    inter = iw * ih
+    union = (a[2] - a[0]) * (a[3] - a[1]) + (b[2] - b[0]) * (b[3] - b[1]) - inter
+    return inter / union
+
+
+def _contains(outer: list[float], inner: list[float]) -> bool:
+    cx, cy = (inner[0] + inner[2]) / 2, (inner[1] + inner[3]) / 2
+    return outer[0] <= cx <= outer[2] and outer[1] <= cy <= outer[3]
+
+
+def merge_boxes(
+    detected: list[list[float]], tracked: list[TrackedBox], cfg: dict[str, float]
+) -> list[TrackedBox]:
+    """Boxes to run the pose model on after a detector round.
+
+    A detection takes over the tracked box it overlaps most (each detection is used once). A tracked
+    box nobody claimed is kept, one more miss, while its last pose score is at least `keep_score`
+    and it has been missed fewer than `keep_rounds` times: the tiny detector finds nothing for a
+    crouched person, but the pose model still follows them. Unclaimed detections start new boxes.
+    """
+    pairs = sorted(
+        (
+            (_iou(d, t.box), i, j)
+            for i, d in enumerate(detected)
+            for j, t in enumerate(tracked)
+            if _iou(d, t.box) >= cfg["match_iou"]
+        ),
+        reverse=True,
+    )
+    used_d: set[int] = set()
+    used_t: set[int] = set()
+    out: list[TrackedBox] = []
+    for _, i, j in pairs:
+        if i in used_d or j in used_t:
+            continue
+        used_d.add(i)
+        used_t.add(j)
+        out.append(TrackedBox(detected[i], tracked[j].score, 0))
+    out.extend(TrackedBox(d, 1.0, 0) for i, d in enumerate(detected) if i not in used_d)
+    claimed = [t.box for t in out]
+    for j, t in enumerate(tracked):
+        if j in used_t or t.score < cfg["keep_score"] or t.misses >= cfg["keep_rounds"]:
+            continue
+        # a box whose centre lies inside a box already taken is the same person, seen smaller
+        if any(_contains(b, t.box) for b in claimed):
+            continue
+        claimed.append(t.box)
+        out.append(TrackedBox(t.box, t.score, t.misses + 1))
+    return out
+
+
 class RtmPoseEstimator:
     """YOLOX-tiny every `det_interval` frames, RTMPose-s on every box every frame.
 
@@ -109,29 +178,33 @@ class RtmPoseEstimator:
             )
         self.det_interval = max(1, det_interval)
         self._n = 0
-        self._boxes: list[list[float]] = []
+        self._boxes: list[TrackedBox] = []
+        self._box_cfg = json.loads(POSE_CONFIG.read_text())
 
     def __call__(self, image: np.ndarray) -> tuple[list[Person2D], dict[str, float]]:
         t: dict[str, float] = {}
         t0 = time.perf_counter()
         if self._n % self.det_interval == 0 or not self._boxes:
-            self._boxes = [list(map(float, b[:4])) for b in self.det(image)]
+            found = [list(map(float, b[:4])) for b in self.det(image)]
+            self._boxes = merge_boxes(found, self._boxes, self._box_cfg)
         self._n += 1
         t["det_ms"] = (time.perf_counter() - t0) * 1000
         if not self._boxes:
             return [], t
         t1 = time.perf_counter()
-        kps, scs = self.pose(image, bboxes=self._boxes)
+        kps, scs = self.pose(image, bboxes=[b.box for b in self._boxes])
         t["pose_ms"] = (time.perf_counter() - t1) * 1000
         people, next_boxes = [], []
-        for box, kp, sc in zip(self._boxes, kps, scs, strict=True):
+        for tb, kp, sc in zip(self._boxes, kps, scs, strict=True):
             people.append(
                 Person2D(
-                    bbox=box,
+                    bbox=tb.box,
                     score=float(np.mean(sc)),
                     keypoints=np.hstack([kp, sc[:, None]]).astype(float).tolist(),
                 )
             )
-            next_boxes.append(_bbox_from_keypoints(kp, sc, image.shape))
+            next_boxes.append(
+                TrackedBox(_bbox_from_keypoints(kp, sc, image.shape), float(np.mean(sc)), tb.misses)
+            )
         self._boxes = next_boxes
         return people, t
