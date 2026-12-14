@@ -122,9 +122,9 @@ async function main(): Promise<void> {
   if (!scenario) startOnGesture();
   const gains: Record<string, number> = {};
   await sim.loadRoom((p) => `/repo/${p}`);
-  // ?people=N (1 to 5): that many scripted walkers, ?seed=S for their rings and phases
+  // ?people=N (1 to 5): that many scripted walkers, ?seed=S for their paths; ?layout=crossing sends them back and forth across the room instead of round rings
   const people = Math.max(1, Math.min(5, Number(q.get("people") ?? 1)));
-  await sim.load(`/repo/${cfg.avatar.path}`, `/repo/${cfg.avatar.animation_path}`, cfg.avatar.clip, people, Number(q.get("seed") ?? 0));
+  await sim.load(`/repo/${cfg.avatar.path}`, `/repo/${cfg.avatar.animation_path}`, cfg.avatar.clip, people, Number(q.get("seed") ?? 0), q.get("layout") === "crossing" ? "crossing" : "rings");
   // ?performance=<repo path>: replay a recorded puppet performance instead of the scripted walk.
   const perfPath = q.get("performance");
   // ?tour=<seed>: a seeded waypoint tour of the objects (dwell, face, act) instead.

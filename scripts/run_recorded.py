@@ -56,6 +56,8 @@ def render(args: argparse.Namespace, run_dir: Path) -> dict[str, Any]:
             url += f"&tour={args.tour}"
         if getattr(args, "people", 1) > 1:
             url += f"&people={args.people}&seed={args.seed}"
+            if getattr(args, "layout", None):
+                url += f"&layout={args.layout}"
         if args.stops:
             url += f"&stops={args.stops}"
         out = subprocess.run(
