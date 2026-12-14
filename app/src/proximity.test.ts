@@ -1,5 +1,6 @@
-import { expect, test } from "vitest";
-import { ZoneTracker, distanceToPolygon, nextZone, pelvisXY } from "./proximity";
+import { describe, expect, it, test } from "vitest";
+import { ProximityMixer } from "./sound-mix";
+import { ZoneTracker, distanceToPolygon, nearestDistances, nextZone, pelvisXY, type Pt } from "./proximity";
 
 const square: [number, number][] = [[0, 0], [1, 0], [1, 1], [0, 1]];
 
@@ -67,4 +68,63 @@ test("a gap while leaving also steps through each zone", () => {
   tr.update(1, "a", 0.2, 0); // touch
   const events = tr.update(1, "a", 2.5, 0.4);
   expect(events.map((e) => `${e.from}>${e.to}`)).toEqual(["touch>close", "close>near", "near>far"]);
+});
+
+describe("nearestDistances", () => {
+  const box = (cx: number, cy: number): Pt[] => [[cx - 0.2, cy - 0.2], [cx + 0.2, cy - 0.2], [cx + 0.2, cy + 0.2], [cx - 0.2, cy + 0.2]];
+  const objects = [{ id: "a", footprint: box(-2, 0) }, { id: "b", footprint: box(2, 0) }];
+  const person = (x: number, y: number, id = 0) => ({ track_id: id, joints: Array.from({ length: 17 }, () => [x, y, 1, 0.9]), partial: false, views: [] });
+
+  it("is the distance of the closest person to each object", () => {
+    const d = nearestDistances([person(-1.5, 0, 0), person(0, 0, 1)], objects);
+    expect(d.a).toBeCloseTo(0.3, 5); // person 0, 0.5 from the centre minus the 0.2 half-width
+    expect(d.b).toBeCloseTo(1.8, 5); // person 1 is the closer one to b
+  });
+
+  it("two people at different objects make both objects near", () => {
+    const d = nearestDistances([person(-1.7, 0, 0), person(1.7, 0, 1)], objects);
+    expect(d.a).toBeLessThan(0.2);
+    expect(d.b).toBeLessThan(0.2);
+  });
+
+  it("an object nobody is near to still gets a (large) distance, and an empty room gives none", () => {
+    expect(nearestDistances([person(-1.7, 0)], objects).b).toBeGreaterThan(3);
+    expect(nearestDistances([], objects)).toEqual({});
+  });
+
+  it("ignores a person with no hips", () => {
+    const ghost = { track_id: 9, joints: Array(17).fill(null), partial: true, views: [] };
+    expect(nearestDistances([ghost], objects)).toEqual({});
+  });
+});
+
+describe("ZoneTracker with several people", () => {
+  it("keeps a state per person and object", () => {
+    const z = new ZoneTracker();
+    const a = z.update(0, "o", 0.2, 0);
+    const b = z.update(1, "o", 3.0, 0);
+    expect(a.at(-1)!.to).toBe("touch");
+    expect(b).toEqual([]); // person 1 is still far
+    expect(z.update(1, "o", 0.9, 1).at(-1)).toMatchObject({ person_id: 1, to: "close" });
+    expect(z.update(0, "o", 0.2, 1)).toEqual([]); // person 0 has not moved
+  });
+});
+
+describe("two people and the mixer", () => {
+  it("two people at different objects make both objects sound, one person only theirs", () => {
+    const box = (cx: number, cy: number): Pt[] => [[cx - 0.2, cy - 0.2], [cx + 0.2, cy - 0.2], [cx + 0.2, cy + 0.2], [cx - 0.2, cy + 0.2]];
+    const objects = [{ id: "a", footprint: box(-2, 0) }, { id: "b", footprint: box(2, 0) }];
+    const person = (x: number, id: number) => ({ track_id: id, joints: Array.from({ length: 17 }, () => [x, 0, 1, 0.9]), partial: false, views: [] });
+    const voices: Record<string, number> = {};
+    const mixer = new ProximityMixer(
+      objects.map((o, i) => ({ id: o.id, x: i ? 2 : -2, voice: { setGain: (g: number) => (voices[o.id] = g), setPan() {} } })),
+      4,
+    );
+    const both = mixer.update(nearestDistances([person(-1.8, 0), person(1.8, 1)], objects));
+    expect(both.a).toBeGreaterThan(0.5);
+    expect(both.b).toBeGreaterThan(0.5);
+    const one = mixer.update(nearestDistances([person(-1.8, 0)], objects));
+    expect(one.a).toBeGreaterThan(0.5);
+    expect(one.b).toBe(0);
+  });
 });

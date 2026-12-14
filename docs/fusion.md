@@ -70,3 +70,11 @@ The miss is recorded, not tuned away. What the numbers say:
 - **Node capacity is the CPU.** RTMPose runs on every box every frame, so cost grows with people; this machine gives about 10 FPS per node at three and 4 to 6 at five (`docs/capacity.md`). Reaching 10 FPS at five needs more threads per node, a faster machine, or running pose on fewer frames.
 
 Levers, for a follow-up card: turn on `single_view` with the tracker so an occluded person is held by a lifted skeleton instead of dropped; a longer coast (with a larger gate) trading ghosts for fewer switches; appearance cues in the match; and more threads per node.
+
+# Track ids in the dashboard, zones and sound per person (MP3D-59)
+
+- **Colour per id.** `track_palette` in `config/fusion.json` gives eight colours; a person's colour depends on their track id alone (`trackColor` in `app/src/track-color.ts`, `posesim.track_color` in Python, same file), so it does not change when other people come and go, and ids beyond eight wrap. The 3D room view draws each fused skeleton in its id's colour and lists the ids in its caption (`trackIds` prop of `<posesim-room>`); the top-down floor map draws each person's dot in the same colour. The 2D camera tiles still show every detection in the camera's own colour: the nodes detect people before fusion has given them ids.
+- **Zones per person.** `ZoneTracker` already kept its state per person and object; a test now pins it (one person touching an object, another far away: only the first has events).
+- **Sound per person.** `nearestDistances` (`app/src/proximity.ts`) is the distance of the closest person to each object, and the mixer turns it into gains, so two people at two objects make both sound and one person only theirs (tested through `ProximityMixer`). The limb mapping and the action sounds already follow the person nearest each sculpture (MP3D-50 and 51). Coasting people count for zones and sound, so a short drop does not cut the sound.
+
+Not checked on screen: the colours are tested as data, but I have not looked at the room view with two live people in it.

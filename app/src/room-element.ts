@@ -4,9 +4,11 @@
  * like the sim page's dashboard view. Props arrive as properties:
  *   config    room.json (geometry, avatar)       objects  sculpture specs
  *   people    one 17-joint array per fused person (room frame, metres)
+ *   trackIds  the track id of each person, same order: sets the colour of their skeleton (set before people)
  *   t         sim time in seconds, which drives the avatar's walk
  *   repoBase  URL prefix that serves the repo's `assets/` folder (same origin)
  */
+import { trackColorNumber } from "./track-color";
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { prepareRender } from "./lighting";
@@ -202,7 +204,13 @@ export default class RoomView extends HTMLElement {
 
   #caption(): void {
     if (this.#loading) return;
-    this.#status.textContent = `t = ${this.#t.toFixed(1)} s, ${this.#people.length} person(s) in 3D`;
+    this.#status.textContent = `t = ${this.#t.toFixed(1)} s, ${this.#people.length} person(s) in 3D` + (this.#ids.length ? ` (ids ${this.#ids.join(", ")})` : "");
+  }
+
+  #ids: number[] = [];
+  /** Track ids of `people`, in the same order: each person is drawn in their own colour. */
+  set trackIds(ids: number[]) {
+    this.#ids = ids ?? [];
   }
 
   set people(people: Joints[]) {
@@ -210,7 +218,7 @@ export default class RoomView extends HTMLElement {
     this.#dirty = true;
     this.#caption();
     this.#skeletons.clear();
-    for (const joints of this.#people) {
+    this.#people.forEach((joints, k) => {
       const pts: number[] = [];
       for (const [i, j] of BONES) {
         const p = joints[i];
@@ -218,10 +226,10 @@ export default class RoomView extends HTMLElement {
         if (p && q) pts.push(p[0], p[1], p[2], q[0], q[1], q[2]);
       }
       const g = new THREE.BufferGeometry().setAttribute("position", new THREE.Float32BufferAttribute(pts, 3));
-      const lines = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: 0xd73027, depthTest: false }));
+      const lines = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: this.#ids[k] === undefined ? 0xd73027 : trackColorNumber(this.#ids[k]), depthTest: false }));
       lines.renderOrder = 10;
       lines.frustumCulled = false;
       this.#skeletons.add(lines);
-    }
+    });
   }
 }
