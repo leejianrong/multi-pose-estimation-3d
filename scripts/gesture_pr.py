@@ -7,6 +7,11 @@ exits 1 if any gesture is under the targets in config/gestures.json, naming whic
 
     uv run python scripts/gesture_pr.py                      # render + replay + score (minutes)
     uv run python scripts/gesture_pr.py --from-run runs/<id> # rescore a finished run (seconds)
+    uv run python scripts/gesture_pr.py --offline runs/<id>  # nodes on a run's frames, in order
+
+--offline gives every frame to every node, one after the other, so it does not depend on how busy
+the machine is (the live replay drops frames when the nodes cannot keep up). It is slower and is
+not the real-time pipeline, so it measures perception and fusion, not capacity.
 """
 
 from __future__ import annotations
@@ -29,6 +34,35 @@ ROOT = Path(__file__).resolve().parent.parent
 GESTURES = ["crouch", "sit", "arms_up", "wave", "punch", "jump"]
 
 
+def offline_skeletons(run_dir: Path, det_interval: int) -> list[Skeleton3D]:
+    """Every frame of a rendered run through in-process estimators, fusion and the tracker."""
+    import cv2
+
+    from posesim.fusion import fuse_frame, load_calibrations, load_fusion_config
+    from posesim.messages import Pose2D
+    from posesim.pose import RtmPoseEstimator
+    from posesim.tracker import Tracker
+
+    calibs = load_calibrations(ROOT / "calibration")
+    cfg = load_fusion_config(ROOT / "config" / "fusion.json")
+    estimators = {c: RtmPoseEstimator(det_interval=det_interval, threads=3) for c in calibs}
+    tracker = Tracker(cfg["tracker"])
+    frames = run_dir / "frames"
+    skeletons = []
+    for f in range(len(list(frames.glob("cam0_*.jpg")))):
+        poses = {}
+        for cam, est in estimators.items():
+            image = cv2.imread(str(frames / f"{cam}_{f:05d}.jpg"))
+            if image is None:
+                raise SystemExit(f"missing frame {cam}_{f:05d}.jpg in {frames}")
+            people, _ = est(image)
+            poses[cam] = Pose2D(
+                camera_id=cam, frame_id=f, t_capture=f / 10, people=people, timings_ms={}
+            )
+        skeletons.append(tracker.update(fuse_frame(calibs, poses, cfg)))
+    return skeletons
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--performance", default="performances/gesture_eval.json")
@@ -36,11 +70,18 @@ def main() -> int:
     ap.add_argument("--det-interval", type=int, default=3)
     ap.add_argument("--timeout", type=float, default=1800, help="render timeout, seconds")
     ap.add_argument("--from-run", type=Path, help="rescore this run's saved skeletons")
+    ap.add_argument("--offline", type=Path, help="run the nodes on this run's frames in order")
     ap.add_argument("--config", type=Path, default=ROOT / "config" / "gestures.json")
     args = ap.parse_args()
     fps = 10
 
-    if args.from_run:
+    if args.offline:
+        run_dir = args.offline
+        skeletons = offline_skeletons(run_dir, args.det_interval)
+        (run_dir / "skeletons_offline.jsonl").write_text(
+            "".join(s.model_dump_json() + "\n" for s in skeletons)
+        )
+    elif args.from_run:
         run_dir = args.from_run
         skeletons = [
             Skeleton3D.model_validate_json(line)
