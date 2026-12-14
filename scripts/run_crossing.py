@@ -45,6 +45,11 @@ def run_one(n: int, args: argparse.Namespace, out_dir: Path, targets: dict) -> d
     render(ns, run_dir)
     gt_people = {int(k): v for k, v in json.loads((run_dir / "gt_people.json").read_text()).items()}
     result = asyncio.run(replay(ns, run_dir / "frames", run_dir))
+    # the nodes' output, so fusion and the tracker can be re-run on it (scripts/refuse.py)
+    for cam, poses in result["poses"].items():
+        (run_dir / f"poses_{cam}.jsonl").write_text(
+            "".join(p.model_dump_json() + "\n" for p in poses)
+        )
     report = {
         "people": n,
         "multi": score_multi(result["skeletons"], gt_people),
