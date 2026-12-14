@@ -22,3 +22,13 @@ With `single_view.enabled` (off by default, so single-person behaviour is unchan
 - The single-view lift is off by default and, when on, gives a `partial` person near the truth.
 
 The V1 scenario (one person, real pipeline) still passes its targets and its regression baseline with the new fusion.
+
+# Tracker (MP3D-56)
+
+`posesim.tracker.Tracker` (thresholds in `config/fusion.json`, `tracker`) gives fusion's people stable ids. Fusion runs it on every skeleton it publishes, and resets it when the sim restarts.
+
+- **Prediction and matching.** Each known person is moved forward at their last velocity (ground plane only: a crouch or a jump is not walking). New people are assigned to them by Hungarian matching on the mean distance between the predicted and the new joints, gated at `gate_m` (0.6 m) plus `speed_gate_mps` (2.5) times the time since the person was last seen. Matching on whole bodies rather than one centre point keeps two people apart when their centres pass close.
+- **Coasting.** A person who is not detected is carried along their velocity for `coast_s` (0.5 s), emitted with `partial: true`, no `views` and zero joint confidence so the gesture detectors ignore them but zones and sound do not flicker; after that they are dropped. Someone who reappears inside the coast time keeps their id; one who returns later is new.
+- **Ids are never reused** in a run, and a person who jumps further than the gate is a new person, not the same one teleporting.
+
+Tests (`tests/unit/test_tracker.py`): a walker keeps one id; two people keep two; two people crossing 0.7 m apart (detection order shuffled) keep theirs through every frame; coast then drop at 0.5 s and the coasted person keeps moving; return inside the coast time keeps the id, after it does not; ids are not reused; reset restarts them; and fusion itself gives the same id to the same person frame after frame (`test_fusion.py`). The V1 single-person scenario still passes its targets with the tracker in place.
