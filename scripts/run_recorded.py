@@ -101,6 +101,7 @@ async def replay(args: argparse.Namespace, frames_dir: Path, run_dir: Path) -> d
 
     skeletons: list[Skeleton3D] = []
     timings: dict[str, list[dict[str, float]]] = {c: [] for c in nodes}
+    poses: dict[str, list[Pose2D]] = {c: [] for c in nodes}
 
     async def collect_skeletons() -> None:
         async with connect(f"ws://127.0.0.1:{fusion_port}") as ws:
@@ -110,7 +111,9 @@ async def replay(args: argparse.Namespace, frames_dir: Path, run_dir: Path) -> d
     async def collect_timings(cam: str, port: int) -> None:
         async with connect(f"ws://127.0.0.1:{port}/poses") as ws:
             async for raw in ws:
-                timings[cam].append(Pose2D.model_validate_json(raw).timings_ms)
+                pose = Pose2D.model_validate_json(raw)
+                poses[cam].append(pose)
+                timings[cam].append(pose.timings_ms)
 
     try:
         for cam, port in nodes.items():
@@ -157,6 +160,7 @@ async def replay(args: argparse.Namespace, frames_dir: Path, run_dir: Path) -> d
     return {
         "played": played,
         "skeletons": skeletons,
+        "poses": poses,
         "nodes_received": {c: len(v) for c, v in timings.items()},
         "stage_ms": {"nodes": {c: summary(c) for c in nodes}},
     }
