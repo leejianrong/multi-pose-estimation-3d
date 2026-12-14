@@ -23,6 +23,7 @@ from .association import associate, lift_single_view
 from .calibration import Calibration, load
 from .gestures import GestureDetector, load_config
 from .messages import Accuracy, Person3D, Pose2D, Skeleton3D
+from .tracker import Tracker
 from .triangulate import triangulate_skeleton
 
 log = logging.getLogger("fusion")
@@ -128,6 +129,7 @@ class Fusion:
     ):
         self.calibs = calibs
         self.detector = GestureDetector(gestures) if gestures else None
+        self.tracker = Tracker(_default_config()["tracker"])
         self.gesture_viewers: set[ServerConnection] = set()
         self.window_s = window_s
         self.pending: dict[int, tuple[float, dict[str, Pose2D]]] = {}
@@ -142,6 +144,7 @@ class Fusion:
         if pose.frame_id <= self.last_emitted and self._restarted(pose.frame_id, now):
             self.pending.clear()  # the sim started a new run: frame ids begin again
             self.last_emitted = -1
+            self.tracker.reset()
         self.last_seen[pose.camera_id] = now
         self._last_add = now
         if pose.frame_id <= self.last_emitted:
@@ -159,7 +162,7 @@ class Fusion:
         for fid in sorted(self.pending):
             t0, group = self.pending[fid]
             if len(group) == len(self.calibs) or now - t0 > self.window_s:
-                skel = fuse_frame(self.calibs, group)
+                skel = self.tracker.update(fuse_frame(self.calibs, group))
                 skel.cameras_down = sorted(
                     c for c in self.calibs if now - self.last_seen.get(c, -1e9) > 1.0
                 )

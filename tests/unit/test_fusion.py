@@ -166,3 +166,24 @@ def test_fusion_without_a_gesture_config_still_publishes_skeletons():
     f.subscribers.add(v)  # type: ignore[arg-type]
     asyncio.run(f.publish(_crouch_skeleton(1)))
     assert len(v.sent) == 1
+
+
+def test_fusion_gives_the_same_person_the_same_id_frame_after_frame():
+    import sys
+    from pathlib import Path
+
+    sys.path.insert(0, str(Path(__file__).parent))
+    from skeletons import person
+    from test_association import poses_of
+
+    f = Fusion(CALIBS)
+    got = []
+    for i in range(1, 8):
+        a, b = person(x=-1.0 + 0.1 * i, y=-0.4), person(x=1.0 - 0.1 * i, y=0.4)
+        for p in poses_of([a, b], frame=i).values():
+            f.add(p.model_copy(update={"t_capture": i / 10}), now=float(i))
+        for skel in f.ready(now=float(i)):
+            got.append(sorted((p.track_id, round(p.joints[11][1], 1)) for p in skel.people))  # type: ignore[index]
+    assert len(got) == 7
+    assert all(g == got[0] for g in got)  # (id, y) pairs never swap
+    assert len({i for i, _ in got[0]}) == 2

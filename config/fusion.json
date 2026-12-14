@@ -9,5 +9,12 @@
     "enabled": false,
     "floor_z_m": 0.05,
     "conf_scale": 0.5
+  },
+  "tracker": {
+    "gate_m": 0.6,
+    "speed_gate_mps": 2.5,
+    "coast_s": 0.5,
+    "vel_alpha": 0.5,
+    "min_hits": 1
   }
 }
