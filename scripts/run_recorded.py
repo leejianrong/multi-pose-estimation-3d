@@ -237,7 +237,7 @@ def main() -> int:
         # a performance goes wherever it was recorded, so the circle-walk targets do not apply
         report["checks"].pop("person_frame_ratio", None)
         if render_report.get("people", 1) > 1:
-            report["checks"].pop("mpjpe_median", None)  # "the first person" means nothing; see `multi`
+            report["checks"].pop("mpjpe_median", None)  # see `multi` instead
     else:
         gate = json.loads((ROOT / "config" / "regression_baseline.json").read_text())
         report["checks"] |= regression_checks(
