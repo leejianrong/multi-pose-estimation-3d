@@ -93,3 +93,13 @@ A tour makes the figure visit the objects by itself: walk to a set distance from
 - **How:** `app/src/tour.ts` plans the tour by running the real `PuppetSession`, so arrival times are exactly what the sim will do, and emits an ordinary `Performance` (walkTo, face, action). The new `face` command turns the figure on the spot (`Puppet.faceAt`). Objects are visited in a seeded shuffle, every object once before any repeats.
 
 Checked three ways: unit tests (`tour.test.ts`: repeatable from the seed, stands 0.2 m away facing the object, dwell inside the range, close then touch zone events for every object, stays in the room); and a seeded tour through the whole pipeline (`--tour 7`, 235 frames, a person on 89%, median MPJPE 34 mm), where the zone events show the figure going far, near, close, touch at each object in turn and staying in touch for several seconds (obj1: touch from 4.5 s to 6.7 s; obj2 from 8.4 s to 14.2 s).
+
+## More than one person (MP3D-53)
+
+The sim can hold up to five scripted walkers (`?people=N&seed=S` on the sim page, `--people N --seed S` on `scripts/run_scenario.py` and `run_recorded.py`). Each is a `Figure` (`app/src/figure.ts`): its own copy of the avatar (`SkeletonUtils.clone`) bound to the shared animation library, its own mixer, ground truth and contact shadow. Figure 0 is the one the puppet controls and walks the original circle, so a one-person run is unchanged and the other figures never alter it (tested: person 0's ground truth is identical for 1, 3 and 5 people).
+
+The others walk concentric rings around the room centre (`app/src/crowd.ts`), 0.4 m apart so no two can touch, each with a seeded start angle, direction, speed (0.8 to 1.2 times the base) and animation offset so the gaits are out of step. Five fit inside the 8 x 6 m room (rings of radius 0.5 to 2.1 m about the base 1.3 m); asking for more than the room holds throws.
+
+The render report has `people` and, when there is more than one, `gt_people_by_frame` (every person's COCO-17 ground truth per frame, index 0 being `gt_by_frame`); the runners save it as `gt_people.json`. With several people the person-ratio gate and the baseline are skipped, as for a performance: fusion still follows a single person until MP3D-55, so MPJPE with more than one walker is not yet meaningful.
+
+![Five walkers seen by one camera](img/five-people.jpg)

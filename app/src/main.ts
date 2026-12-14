@@ -67,12 +67,14 @@ async function renderOffline(
   const save = (window as unknown as { __saveFrame: (cam: string, frame: number, b64: string) => Promise<void> }).__saveFrame;
   const streamer = new Streamer(calibs, null);
   const gt: Record<number, GtSkeleton> = {};
+  const people: Record<number, GtSkeleton[]> = {}; // every person's ground truth, only with more than one
   const labels: Record<number, FrameLabel> = {};
   const t0 = performance.now();
   const frames = Math.round(duration * fps);
   for (let i = 0; i < frames; i++) {
     labels[i] = pose(i); // sim clock, so the recording does not depend on how long rendering took
     gt[i] = sim.groundTruth();
+    if (sim.figures.length > 1) people[i] = sim.groundTruths();
     const { packets } = await streamer.render(sim.scene, i);
     for (const { rig, jpeg } of packets) {
       const url = await new Promise<string>((res) => {
@@ -91,6 +93,8 @@ async function renderOffline(
     render_total_s: (performance.now() - t0) / 1000,
     render_stage_ms: streamer.stats.summary(),
     gt_by_frame: gt,
+    people: sim.figures.length,
+    gt_people_by_frame: people,
     labels_by_frame: labels,
     performance: q.get("performance") ?? (q.get("tour") !== null ? `tour:${q.get("tour")}` : null),
     performance_plan: (window as unknown as { __performance: Performance | null }).__performance,
@@ -118,7 +122,9 @@ async function main(): Promise<void> {
   if (!scenario) startOnGesture();
   const gains: Record<string, number> = {};
   await sim.loadRoom((p) => `/repo/${p}`);
-  await sim.load(`/repo/${cfg.avatar.path}`, `/repo/${cfg.avatar.animation_path}`, cfg.avatar.clip);
+  // ?people=N (1 to 5): that many scripted walkers, ?seed=S for their rings and phases
+  const people = Math.max(1, Math.min(5, Number(q.get("people") ?? 1)));
+  await sim.load(`/repo/${cfg.avatar.path}`, `/repo/${cfg.avatar.animation_path}`, cfg.avatar.clip, people, Number(q.get("seed") ?? 0));
   // ?performance=<repo path>: replay a recorded puppet performance instead of the scripted walk.
   const perfPath = q.get("performance");
   // ?tour=<seed>: a seeded waypoint tour of the objects (dwell, face, act) instead.
@@ -196,6 +202,7 @@ async function main(): Promise<void> {
   await new Promise((r) => setTimeout(r, 500));
 
   const labels: Record<number, FrameLabel> = {};
+  const gtPeople: Record<number, GtSkeleton[]> = {};
   let frameId = 0;
   let busy = false;
   const maxFrames = Math.round(runSeconds * camFps);
@@ -205,6 +212,7 @@ async function main(): Promise<void> {
     const t = frameId / camFps; // sim clock: deterministic regardless of wall pacing
     labels[frameId] = pose(frameId);
     const gt = sim.groundTruth();
+    if (sim.figures.length > 1) gtPeople[frameId] = sim.groundTruths();
     const bitmaps = await streamer.capture(sim.scene, frameId, t);
     dash.onFrameSent(frameId, gt, bitmaps);
     frameId++;
@@ -212,7 +220,7 @@ async function main(): Promise<void> {
     if (scenario && frameId >= maxFrames) {
       clearInterval(timer);
       await new Promise((r) => setTimeout(r, 3000)); // let the pipeline drain
-      (window as unknown as { __report: unknown }).__report = { ...dash.report(), quality: level.name, labels_by_frame: labels, performance_plan: perf };
+      (window as unknown as { __report: unknown }).__report = { ...dash.report(), quality: level.name, labels_by_frame: labels, performance_plan: perf, people: sim.figures.length, gt_people_by_frame: gtPeople };
       document.title = "DONE";
     }
   };

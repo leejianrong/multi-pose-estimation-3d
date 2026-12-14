@@ -53,6 +53,8 @@ def render(args: argparse.Namespace, run_dir: Path) -> dict[str, Any]:
             url += f"&performance={args.performance}"
         if args.tour is not None:
             url += f"&tour={args.tour}"
+        if getattr(args, "people", 1) > 1:
+            url += f"&people={args.people}&seed={args.seed}"
         if args.stops:
             url += f"&stops={args.stops}"
         out = subprocess.run(
@@ -73,6 +75,9 @@ def render(args: argparse.Namespace, run_dir: Path) -> dict[str, Any]:
     plan = report.pop("performance_plan", None)
     if plan:
         (run_dir / "performance.json").write_text(json.dumps(plan, indent=1))
+    gt_people = report.pop("gt_people_by_frame", {})
+    if gt_people:
+        (run_dir / "gt_people.json").write_text(json.dumps(gt_people))
     labels_by_frame = report.pop("labels_by_frame", {})
     (run_dir / "labels.json").write_text(json.dumps(labels_by_frame))
     write_jsonl(run_dir / "labels.jsonl", windows(labels_by_frame, report["fps"]))
@@ -170,6 +175,8 @@ def main() -> int:
         metavar="SEED",
         help="walk a seeded tour of the objects (face each, dwell, act) instead of the circle",
     )
+    ap.add_argument("--people", type=int, default=1, help="scripted walkers, 1 to 5 (MP3D-53)")
+    ap.add_argument("--seed", type=int, default=0, help="seed for the walkers' rings and phases")
     ap.add_argument("--stops", type=int, help="objects to visit on a tour (config default)")
     ap.add_argument("--fps", type=float, default=10)
     ap.add_argument("--quality", help="render level from config/render.json")
