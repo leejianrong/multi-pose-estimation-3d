@@ -1,14 +1,14 @@
 # posesim
 
-A simulation testbed for an interactive art installation. Resin-cast wavy sculptures stand in a virtual room. Three virtual cameras watch the people moving among them. A CPU-only pipeline estimates each person's 3D pose, and that will drive stereo music from a shared conductor.
+A simulation testbed for an interactive art installation. Resin-cast wavy sculptures stand in a virtual room. Three virtual cameras watch the people moving among them. A CPU-only pipeline estimates each person's 3D pose and tracks them, a rule-based detector recognises gestures, and the result drives stereo music.
 
 ![Room view: three glossy sculptures, ground-truth skeleton in green](docs/img/room.png)
 
 ```mermaid
 flowchart LR
   sim["three.js sim<br/>room, avatars, sculptures"] -- "JPEG frames (WS)" --> n0["camera-node cam0"] & n1["camera-node cam1"] & n2["camera-node cam2"]
-  n0 & n1 & n2 -- "Pose2D" --> fusion["fusion<br/>triangulation"]
-  fusion -- "Skeleton3D" --> app["browser app<br/>proximity zones, dashboard,<br/>gestures + music (planned)"]
+  n0 & n1 & n2 -- "Pose2D" --> fusion["fusion<br/>association, triangulation,<br/>tracker, gestures"]
+  fusion -- "Skeleton3D, GestureEvent" --> app["browser app<br/>proximity zones, dashboard,<br/>action sounds, music"]
   sim -. "ground truth" .-> app
 ```
 
@@ -16,15 +16,13 @@ The sim is built to be swapped for real cameras later: a calibration file (OpenC
 
 ## Status
 
-Work in progress. Slice by slice, see [SLICES.md](SLICES.md):
-
-| Slice | State |
+| Area | State |
 |---|---|
-| V1 one avatar, 3 views, 3D skeleton | Pipeline works end to end. Targets not yet met: offline median MPJPE ~106 mm (target 80), live ~3–5 FPS per node on one laptop (target 10). Blocked on a human-like avatar. |
-| V3 sculptures and proximity zones | Done, zone events come from the *estimated* skeleton. Sound is not built yet. |
-| V2 multi-person, V4 gestures, V5–V6 music, V7 lens distortion, V8 CI gate | Planned |
-
-Branches: `v1` is PR #5 and `v3` is stacked on it (PR #6).
+| One person, three views, 3D skeleton | Done and measured: median MPJPE 28 mm (target 80), same frames give identical skeletons. Real-GPU frame rate not measured (needs a GPU). |
+| Sculptures, proximity zones, sound | Done. Zone events and sound follow the *estimated* skeleton, per person. The sounds were checked by offline rendering only; nobody has listened to them yet. |
+| Several people | Association across views, a tracker with stable ids, ids and colours in the dashboard. A 3 and 5 person crossing scenario **misses its targets** (ID switches, node capacity): see [docs/fusion.md](docs/fusion.md). |
+| Gestures | Six rule-based detectors (crouch, sit, arms up, wave, punch, jump): 1.00 precision and recall on the 48-instance eval, scored offline. The thresholds were tuned on that data. See [docs/gestures.md](docs/gestures.md). |
+| Not done | Lens distortion, a real-camera check, a fourth camera or other layout for crowds. Work is tracked on the Pandan board MP3D. |
 
 ## Quick start
 
@@ -37,7 +35,7 @@ make demo            # (POSESIM_QUALITY=draft|normal|realistic, see docs/render-
 uv run python scripts/run_scenario.py --duration 20
 ```
 
-The scenario script starts 3 camera nodes, fusion and the Vite server, drives a headless Chromium, checks the V1 targets and writes `runs/<timestamp>/report.json` and `room.png`. The first run downloads about 40 MB of RTMPose/YOLOX ONNX weights. It exits non-zero while a target is missed, which is the case today.
+The scenario script starts 3 camera nodes, fusion and the Vite server, drives a headless Chromium, checks the V1 targets and writes `runs/<timestamp>/report.json` and `room.png`. The first run downloads about 40 MB of RTMPose/YOLOX ONNX weights. It exits non-zero when a target is missed.
 
 ## Usage
 
@@ -57,11 +55,12 @@ Geometry, camera poses, thresholds and sculpture seeds live in `config/` (`room.
 
 - [PLAN.md](PLAN.md), [SLICES.md](SLICES.md), [QUESTIONS.md](QUESTIONS.md) and the [ADRs](docs/adr/): what and why.
 - [docs/avatar-handoff.md](docs/avatar-handoff.md): swapping the avatar and verifying the swap (no Blender needed).
+- [docs/fusion.md](docs/fusion.md), [docs/gestures.md](docs/gestures.md), [docs/capacity.md](docs/capacity.md): multi-person fusion and tracking, gestures and sound, node capacity, each with its measured results and misses.
 - [ASSETS.md](ASSETS.md): licence ledger for every asset and model.
 
 ## Contributing
 
-Run `make hooks` once per clone, then `make check` before pushing. Branch per slice, PR only. Conventions are in [CLAUDE.md](CLAUDE.md). Questions and bugs go in GitHub issues.
+Run `make hooks` once per clone, then `make check` before pushing. Branch per card, PR only. Conventions are in [CLAUDE.md](CLAUDE.md). Questions and bugs go in GitHub issues.
 
 ## License
 
