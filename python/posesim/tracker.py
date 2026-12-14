@@ -52,10 +52,8 @@ class Tracker:
         self.tracks.clear()
         self._next_id = 0
 
-    def update(self, skel: Skeleton3D) -> Skeleton3D:
-        """The same skeleton with stable ids on its people, plus coasting people not seen now."""
-        t = skel.t_capture
-        dets = [(p, _array(p.joints)) for p in skel.people if any(j for j in p.joints)]
+    def _match(self, dets: list[tuple[Person3D, np.ndarray]], t: float) -> dict[int, int]:
+        """Detection index -> track index, by whole-body distance inside each track's gate."""
         cost = np.full((len(self.tracks), len(dets)), 1e6)
         for r, tr in enumerate(self.tracks):
             pred = tr.predicted(t)
@@ -73,6 +71,13 @@ class Tracker:
         if cost.size:
             rows, cols = linear_sum_assignment(cost)
             matched = {int(c): int(r) for r, c in zip(rows, cols, strict=True) if cost[r, c] < 1e6}
+        return matched
+
+    def update(self, skel: Skeleton3D) -> Skeleton3D:
+        """The same skeleton with stable ids on its people, plus coasting people not seen now."""
+        t = skel.t_capture
+        dets = [(p, _array(p.joints)) for p in skel.people if any(j for j in p.joints)]
+        matched = self._match(dets, t)
         out: list[Person3D] = []
         seen: set[int] = set()
         for c, (p, d) in enumerate(dets):
