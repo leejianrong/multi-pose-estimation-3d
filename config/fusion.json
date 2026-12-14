@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "min_score": 0.3,
+  "min_joint_conf": 0.3,
+  "min_joints": 6,
+  "epipolar_gate_px": 20.0,
+  "max_reproj_px": 8.0,
+  "single_view": {
+    "enabled": false,
+    "floor_z_m": 0.05,
+    "conf_scale": 0.5
+  }
+}
