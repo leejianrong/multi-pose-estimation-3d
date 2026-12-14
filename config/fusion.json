@@ -21,5 +21,15 @@
     "mpjpe_median_mm_max": 80.0,
     "id_switches_max": 0,
     "node_fps_min": 10.0
-  }
+  },
+  "track_palette": [
+    "#e41a1c",
+    "#377eb8",
+    "#4daf4a",
+    "#ff7f00",
+    "#984ea3",
+    "#a65628",
+    "#f781bf",
+    "#17becf"
+  ]
 }

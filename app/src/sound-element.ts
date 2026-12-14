@@ -10,7 +10,7 @@ import { ActionSounder, type GestureEvent } from "./action-sound";
 import { ToneActionVoice } from "./action-voice";
 import { LimbMixer } from "./limb-map";
 import { buildSculpture, type ObjectSpec } from "./objects";
-import { distanceToPolygon, pelvisXY } from "./proximity";
+import { nearestDistances } from "./proximity";
 import { PENTATONIC_HZ, ProximityMixer, SpeakerBus, ToneVoice, startOnGesture } from "./sound";
 import type { LayoutSpeaker, RoomConfig, Skeleton3D } from "./types";
 
@@ -82,13 +82,7 @@ export default class Sound extends HTMLElement {
         const m = JSON.parse(e.data as string) as Skeleton3D;
         sounder.onSkeleton(m);
         limbs.update(m);
-        const nearest: Record<string, number> = {};
-        for (const person of m.people) {
-          const pelvis = pelvisXY(person.joints);
-          if (!pelvis) continue;
-          for (const o of sculptures) nearest[o.spec.id] = Math.min(nearest[o.spec.id] ?? Infinity, distanceToPolygon(pelvis, o.footprint));
-        }
-        const gains = mixer.update(nearest);
+        const gains = mixer.update(nearestDistances(m.people, sculptures.map((o) => ({ id: o.spec.id, footprint: o.footprint }))));
         this.#label.textContent = "sound: " + Object.entries(gains).map(([k, g]) => `${k} ${g.toFixed(2)}`).join("  ");
       };
       ws.onclose = () => setTimeout(open, 1000);

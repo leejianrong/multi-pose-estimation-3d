@@ -33,6 +33,7 @@ import websockets
 from posesim.coverage import layout_to_calibrations
 from posesim.layout import DESIGNS_DIR, Layout, load
 from posesim.services import FUSION_PORT, NODE_PORT_BASE, Plan, ServiceManager
+from posesim.track_color import track_color
 from setup_page import build_setup
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -136,6 +137,7 @@ class Monitor:
         self.fuse_wait_ms = indah.Signal("-")
         self.floor = indah.Signal([])
         self.people3d = indah.Signal([])
+        self.people_ids = indah.Signal([])
         self.sim_t = indah.Signal(0.0)
         self.chart = indah.Chart(
             series=[{"label": c, "stroke": ctx.colors[c]} for c in self.cams],
@@ -188,6 +190,7 @@ class Monitor:
         self.people.set(str(len(m["people"])))
         indah.batch(
             lambda: (
+                self.people_ids.set([p["track_id"] for p in m["people"]]),
                 self.people3d.set([p["joints"] for p in m["people"]]),
                 self.sim_t.set(m["t_capture"]),  # the avatar walks to the same sim time
             )
@@ -203,7 +206,7 @@ class Monitor:
                     {
                         "x": (x + self.ctx.RW / 2) / self.ctx.RW,
                         "y": (self.ctx.RH / 2 - y) / self.ctx.RH,
-                        "color": "#e8b923",
+                        "color": track_color(p["track_id"]),
                     }
                 )
         self.floor.set(pts)
@@ -294,6 +297,7 @@ def build_live(
                     render=RENDER,
                     quality=QUALITY,
                     objects=ctx.objects,
+                    trackIds=mon.people_ids,
                     people=mon.people3d,
                     t=mon.sim_t,
                     repoBase="/repo",

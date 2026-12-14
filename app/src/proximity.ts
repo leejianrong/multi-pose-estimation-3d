@@ -98,3 +98,18 @@ export class ZoneTracker {
     return events;
   }
 }
+
+/**
+ * For each object, the distance in metres from the closest person to it (people without hips are
+ * skipped; with nobody, the result is empty). This is what the mixer turns into gains, so two people
+ * at two different objects make both of them sound.
+ */
+export function nearestDistances(people: Person3D[], objects: { id: string; footprint: Pt[] }[]): Record<string, number> {
+  const nearest: Record<string, number> = {};
+  for (const person of people) {
+    const pelvis = pelvisXY(person.joints);
+    if (!pelvis) continue;
+    for (const o of objects) nearest[o.id] = Math.min(nearest[o.id] ?? Infinity, distanceToPolygon(pelvis, o.footprint));
+  }
+  return nearest;
+}
