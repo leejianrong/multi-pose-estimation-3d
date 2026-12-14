@@ -9,14 +9,17 @@ from __future__ import annotations
 import argparse
 import asyncio
 import contextlib
+import json
 import logging
 import time
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 from websockets.asyncio.client import connect
 from websockets.asyncio.server import ServerConnection, serve
 
+from .association import associate, lift_single_view
 from .calibration import Calibration, load
 from .gestures import GestureDetector, load_config
 from .messages import Accuracy, Person3D, Pose2D, Skeleton3D
@@ -33,37 +36,87 @@ def load_calibrations(directory: Path | str) -> dict[str, Calibration]:
     return {c.id: c for c in map(load, sorted(Path(directory).glob("*.json")))}
 
 
-def fuse_frame(calibs: dict[str, Calibration], poses: dict[str, Pose2D]) -> Skeleton3D:
-    """Pure function: poses for one frame_id -> Skeleton3D. No person if seen in <2 views."""
-    views = []
-    for cam_id, pose in poses.items():
-        if cam_id in calibs and pose.people:
-            best = max(pose.people, key=lambda p: p.score)
-            views.append((cam_id, np.array(best.keypoints, dtype=np.float64)))
+def load_fusion_config(path: Path | str = "config/fusion.json") -> dict[str, Any]:
+    return json.loads(Path(path).read_text())
+
+
+def fuse_frame(
+    calibs: dict[str, Calibration],
+    poses: dict[str, Pose2D],
+    fusion_cfg: dict[str, Any] | None = None,
+) -> Skeleton3D:
+    """Pure function: poses for one frame_id -> Skeleton3D, one Person3D per person seen by at least
+    two cameras (or by one, when `single_view.enabled`: a rough floor-plane lift flagged partial).
+
+    People are matched across views by `associate` and triangulated separately. `track_id` here is
+    only the index in a fixed order (by position); stable identity is the tracker's job.
+    """
+    cfg = fusion_cfg or _default_config()
     any_pose = next(iter(poses.values()))
     people: list[Person3D] = []
-    if len(views) >= 2:
-        res = triangulate_skeleton([calibs[c] for c, _ in views], [k for _, k in views])
-        joints: list[list[float] | None] = [
-            None if r is None else [*map(float, r.point), r.confidence] for r in res
-        ]
-        if sum(j is not None for j in joints) >= 4:
-            people.append(
-                Person3D(
-                    track_id=0,
-                    joints=joints,
-                    partial=any(j is None for j in joints),
-                    views=[c for c, _ in views],
-                )
+    used_cams: set[str] = set()
+    for group in associate(calibs, poses, cfg):
+        cams = sorted(group)
+        if len(cams) >= 2:
+            kps = [np.array(poses[c].people[group[c]].keypoints, dtype=np.float64) for c in cams]
+            res = triangulate_skeleton(
+                [calibs[c] for c in cams],
+                kps,
+                cfg["min_joint_conf"],
+                cfg["max_reproj_px"],
             )
+            joints: list[list[float] | None] = [
+                None if r is None else [*map(float, r.point), r.confidence] for r in res
+            ]
+            if sum(j is not None for j in joints) < 4:
+                continue
+        elif cfg["single_view"]["enabled"]:
+            lifted = lift_single_view(
+                calibs[cams[0]],
+                poses[cams[0]].people[group[cams[0]]],
+                cfg["single_view"],
+                cfg["min_joint_conf"],
+            )
+            if lifted is None or sum(j is not None for j in lifted) < 4:
+                continue
+            joints = lifted
+        else:
+            continue
+        used_cams.update(cams)
+        people.append(
+            Person3D(
+                track_id=0,
+                joints=joints,
+                partial=any(j is None for j in joints) or len(cams) < 2,
+                views=cams,
+            )
+        )
+    people.sort(key=_position)
+    for i, p in enumerate(people):
+        p.track_id = i
     return Skeleton3D(
         frame_id=any_pose.frame_id,
         t_capture=any_pose.t_capture,
         t_fused=time.time(),
         people=people,
-        cameras_used=[c for c, _ in views],
+        cameras_used=sorted(used_cams),
         cameras_down=sorted(set(calibs) - set(poses)),
     )
+
+
+def _position(p: Person3D) -> tuple[float, float]:
+    pts = np.array([j[:2] for j in p.joints if j is not None])
+    return (round(float(pts[:, 0].mean()), 3), round(float(pts[:, 1].mean()), 3))
+
+
+_CONFIG: dict[str, Any] | None = None
+
+
+def _default_config() -> dict[str, Any]:
+    global _CONFIG
+    if _CONFIG is None:
+        _CONFIG = load_fusion_config(Path(__file__).resolve().parents[2] / "config" / "fusion.json")
+    return _CONFIG
 
 
 class Fusion:
