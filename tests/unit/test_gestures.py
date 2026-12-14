@@ -281,3 +281,33 @@ def test_on_the_rig_motion_gestures_fire_only_in_their_own_clip():
         for f, g, ph in rig_events():
             if g == gesture and ph == "trigger":
                 assert start <= f <= end + 3, (gesture, f, start, end)
+
+
+def test_both_hands_up_and_jittering_is_not_a_wave():
+    """Arms up with noisy wrists (what the pipeline gives) must not read as a wave."""
+    import math
+
+    poses = [
+        person(
+            left_wrist=(0.0, 0.0 + 0.15 * math.sin(2 * math.pi * 2.5 * i / FPS), 0.6),
+            right_wrist=(0.0, 0.0 + 0.15 * math.sin(2 * math.pi * 2.5 * i / FPS + 1), 0.6),
+        )
+        for i in range(30)
+    ]
+    assert [g for _, g in triggers(poses)] == []
+
+
+def test_a_sitting_person_with_a_long_torso_ratio_is_still_a_sit():
+    # the feet float here (no chair under the synthetic sitter), so look at the posture events only
+    events = run(held(sitting(hip_z=0.82), 25))
+    assert [g for _, g, ph in events if ph == "start"] == ["sit"]  # hip/torso about 1.5
+
+
+def test_a_crouch_with_a_noisy_knee_angle_is_still_a_crouch():
+    assert [g for _, g, _ in run(held(crouching(knee_deg=88), 25))] == ["crouch"]
+
+
+def test_swinging_hands_while_in_the_air_is_a_jump_not_a_wave():
+    poses = [lifted(p, 0.5) for p in waving(12)] + held(standing(), 3)
+    got = [g for _, g in triggers(held(standing(), 10) + poses)]
+    assert "wave" not in got

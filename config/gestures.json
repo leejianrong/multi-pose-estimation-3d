@@ -13,12 +13,12 @@
   "posture": {
     "crouch": {
       "hip_per_torso_max": 1.25,
-      "knee_deg_max": 82,
+      "knee_deg_max": 92,
       "thigh_pitch_deg_max": 40
     },
     "sit": {
-      "hip_per_torso_max": 1.45,
-      "knee_deg_min": 82,
+      "hip_per_torso_max": 1.55,
+      "knee_deg_min": 92,
       "knee_deg_max": 125,
       "thigh_pitch_deg_max": 40
     },
@@ -37,7 +37,9 @@
       "wrist_up_torso_min": -0.35,
       "lateral_p2p_torso_min": 0.27,
       "reversals_min": 3,
-      "rearm_s": 1.0
+      "rearm_s": 1.0,
+      "other_wrist_up_torso_max": 0.0,
+      "airborne_torso": 0.3
     },
     "jump": {
       "ankle_up_torso_min": 0.55,

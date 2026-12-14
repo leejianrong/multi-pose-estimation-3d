@@ -101,3 +101,18 @@ Checked on real audio in `tests/integration/test_audio_graph.py` (offline Tone.j
 One row per gesture over the last 60 s. A grey bar is the sim's own label window for that gesture (the feeder sends the figure's activity for every frame on `posesim:label`, on the same sim clock as fusion's events). A detection from fusion's `/gestures` is a tick: green if it fell inside a window of its gesture (a hit), red if there was no label for it (a false detection). A bar with a red outline is a gesture that was labelled and never detected (a missed one). The log under the chart repeats this in words: the counts, then the last eight verdicts with the detection lag.
 
 The matching is the one in `posesim.gesture_scoring`, with the same limits (`match` in `config/gestures.json`): a detection counts from 0.2 s before a label window starts to 1 s after it ends, each window once, and a miss is declared only after that grace has passed, so a movement still in progress is not shown as missed. The labels exist only with the puppet on (the scripted walker only walks), so with it off the log says so. The picture above was drawn from made-up events to check the rendering; `app/src/gesture-timeline.test.ts` covers the matching.
+
+### Larger run (8 examples per gesture, a different seed)
+
+`performances/gesture_eval_large.json` (`make_gesture_eval.py --seed 2 --repeats 8 --out ...`; 48 gesture instances) was run with the thresholds above, which had been tuned on the small run only. It was the more honest test, and it found four problems:
+
+| gesture | P / R before | cause | change |
+| --- | --- | --- | --- |
+| wave | 0.50 / 1.00 | the wave rule fired on arms up (6 times) and on a jump (2): estimated wrists jitter by more than the swing threshold | a wave needs the other wrist down (`other_wrist_up_torso_max`) and no frame with the feet in the air (`airborne_torso`) |
+| sit | 0.88 / 0.88 | one sit had hip/torso 1.46 against a limit of 1.45 | limit 1.55 (standing is 1.75) |
+| crouch | 1.00 / 0.12 | most misses: see below. One window had an estimated knee of 87 deg against a limit of 82 | crouch and sit now split at 92 deg (crouches measured 52 to 87, sits 98 to 113) |
+| jump | 1.00 / 0.88 | one jump where the pipeline had the person in 13 of 32 frames | none (perception) |
+
+After the changes, on the same run: sit, arms up, wave and punch score 1.00 / 1.00, jump 1.00 / 0.88, crouch 1.00 / 0.25. Both runs rescore in seconds with `--from-run`. These changes were again tuned on the data they are scored on, so a third seed would be the fair test.
+
+**Crouch is a perception problem, not a rule problem.** In the six missed crouches the pipeline kept the person in 2 to 6 of 30 frames and fused from one camera (`cameras_used` median 1): a crouched person is smaller, partly hidden by a sculpture or out of a camera's frame, and fusion needs two views. The crouches that were seen by two or more cameras were all detected. Fixing that belongs to the pose and fusion stages (a lower camera, a single-view fallback for a person already being tracked, or a better detector at small scale), not to the gesture rules. It is on the board as its own card.

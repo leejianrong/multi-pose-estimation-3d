@@ -160,11 +160,19 @@ def motion_features(joints: Joints, min_conf: float) -> Motion | None:
 
 def wave(frames: list[tuple[float, Motion]], c: Mapping[str, float]) -> bool:
     """A raised hand swinging side to side: up near the shoulder, wide lateral range, reversals."""
+    if any(m["ankle_up"] is not None and m["ankle_up"] >= c["airborne_torso"] for _, m in frames):
+        return False  # flailing in the air is a jump
     for side in ("L", "R"):
+        other = "L" if side == "R" else "R"
         lat = []
         for _, m in frames:
-            w = m["wrists"][side]
-            if w is None or w[2] < c["wrist_up_torso_min"]:
+            w, o = m["wrists"][side], m["wrists"][other]
+            # a wave is one hand; both hands up is arms up, however much the estimate jitters
+            if (
+                w is None
+                or w[2] < c["wrist_up_torso_min"]
+                or (o is not None and o[2] > c["other_wrist_up_torso_max"])
+            ):
                 lat = []
                 break
             lat.append(w[0])
