@@ -16,7 +16,7 @@ import { PuppetDriver } from "./puppet-driver";
 import { sendLabel } from "./puppet-bus";
 import { Sim } from "./sim";
 import { ProximityMixer, pulseIntensity } from "./sound-mix";
-import { distanceToPolygon, pelvisXY } from "./proximity";
+import { nearestDistances, pelvisXY } from "./proximity";
 import type { Calibration, GtSkeleton, RoomConfig, Skeleton3D } from "./types";
 import type * as THREE from "three";
 
@@ -123,16 +123,14 @@ export default class Feeder extends HTMLElement {
     const gains: Record<string, number> = {};
     const gtByFrame = new Map<number, GtSkeleton>();
     const errors: number[] = [];
+    const footprints = sculptures.map((o) => ({ id: o.spec.id, footprint: o.footprint }));
     let skeletons = 0;
     const accuracy = reconnecting(`ws://${this.#host}:${cfg.services.fusion}/accuracy`);
     reconnecting(`ws://${this.#host}:${cfg.services.fusion}`, (data) => {
       const m = JSON.parse(data) as Skeleton3D;
       skeletons++;
-      const nearest: Record<string, number> = {};
       for (const person of m.people) {
-        const pelvis = pelvisXY(person.joints);
-        if (!pelvis) continue;
-        for (const o of sculptures) nearest[o.spec.id] = Math.min(nearest[o.spec.id] ?? Infinity, distanceToPolygon(pelvis, o.footprint));
+        if (!pelvisXY(person.joints)) continue;
         const gt = gtByFrame.get(m.frame_id);
         const e = gt ? mpjpe(gt, person.joints) : null;
         if (e !== null) {
@@ -140,7 +138,7 @@ export default class Feeder extends HTMLElement {
           accuracy.send({ frame_id: m.frame_id, mpjpe_mm: e * 1000 });
         }
       }
-      Object.assign(gains, mixer.update(nearest));
+      Object.assign(gains, mixer.update(nearestDistances(m.people, footprints)));
     });
 
     // The sculptures pulse with proximity, and the cameras see it.
