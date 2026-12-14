@@ -96,6 +96,18 @@ One sweep on the second run's saved poses (ID switches, misses and false positiv
 
 - **The single-view lift does not help.** It fills in missed people but with the wrong depth, so it adds more false skeletons than it saves, raises the error to 190 to 220 mm and, with five people, doubles the switches. It stays off.
 - **A longer coast trades switches for ghosts.** Three people drop from 26 to 3 switches at a 3 s coast and a 1 m gate, but false positives (the coasted copies of people who have gone or turned up elsewhere) triple and the median error goes to 144 mm; at five people it barely helps. Coasted people also count for zones and sound, so ghosts would sound. So the shipped 0.5 s is kept.
-- **The real cause is upstream.** A third to a half of person-frames have no skeleton at all: two or fewer views of someone hidden behind another walker. No tracker setting fixes frames that are not there. The levers left are in perception: more cameras or a better camera layout for this room (the coverage tool can test layouts), a detector that finds partly hidden people, and the threads per node for capacity.
+- **The real cause is upstream.** A third to a half of person-frames have no skeleton at all (see the correction below). No tracker setting fixes frames that are not there. The levers left are in perception: more cameras or a better camera layout for this room (the coverage tool can test layouts), a detector that finds partly hidden people, and the threads per node for capacity.
 
 The card stays open with these results.
+
+
+### Second look: capacity and misses are linked, and node speed is the harness (MP3D-62)
+
+Findings from profiling the saved five-person run; they correct two things above.
+
+- **Frames are dropped.** At the live 10 FPS the five-person nodes processed 65, 65 and 78 of 150 frames, and only 17 frames had all three views (67 had two or more). A person hidden from one camera needs the other two, so a dropped frame turns an occlusion into a miss. Replaying the *same* frames at 3 FPS (nodes keep up, 108 to 145 frames each) cut the p95 error from 402 to 110 to 135 mm and the median from 88 to 42 to 48 mm. Misses stayed at 38 to 56% of person-frames, so occlusion by the other walkers, with only three cameras, is a real limit as well.
+- **The node is fast on its own.** One node on an idle machine takes 57 ms per frame with four boxes (about 17 FPS). Three nodes running ONNX at once at 4 threads each take about 80 ms for the pose model alone at five boxes, and in the full harness the nodes report 140 to 200 ms: they compete with fusion, the replay client and each other for 16 shared cores. So the "node capacity" target is measured under contention that a real installation (one device per camera) would not have; on this machine it is not a clean pass or miss.
+- **Batching and threads do not help.** One ONNX call with five boxes takes the same time as five calls (49 against 47 ms); one thread per node is twice as slow as two and about 2.2 times slower than four. The only Python-side cost worth cutting is rtmlib's float64 normalisation in preprocessing, about 1.7 ms per box (15%).
+- **Tracker settings behave differently once frames are not dropped.** On the 3 FPS replay, a coast of 1.0 s cut ID switches from 30 to 11 and left the error at 43 mm, for 26 more false positives (82 to 108); 1.5 s with a 0.9 m gate and 2 s with a 1 m gate gave 10 to 11. The replay itself varies a lot (64 and 56 switches on two replays of identical frames at 3 FPS), so I did not change `config/fusion.json` on one scenario: a longer coast also lets ghosts drive the sound.
+
+What is left needs more than software: a fourth camera or a different layout for this room (hardware, not tried), and a measurement of node capacity with the nodes on separate cores (the real set-up). The card moves back to todo with these notes.
