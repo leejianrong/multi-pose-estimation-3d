@@ -27,6 +27,7 @@ from posesim.messages import Pose2D, Skeleton3D
 from posesim.player import play
 from posesim.scenario_checks import baseline_for, evaluate, node_capacity_fps, regression_checks
 from posesim.scoring import score, score_by_label
+from posesim.scoring_multi import score_multi
 from run_scenario import TARGETS, free_port, wait_port
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -225,12 +226,18 @@ def main() -> int:
         "stage_ms": result["stage_ms"],
         "nodes_received": result["nodes_received"],
     }
+    people_file = run_dir / "gt_people.json"
+    if people_file.exists():
+        gt_people = {int(k): v for k, v in json.loads(people_file.read_text()).items()}
+        report["multi"] = score_multi(result["skeletons"], gt_people)
     report["node_capacity_fps"] = node_capacity_fps(report)
     report["targets"] = TARGETS
     report["checks"] = evaluate(report, TARGETS, list(result["stage_ms"]["nodes"]))
-    if render_report.get("performance"):
+    if render_report.get("performance") or render_report.get("people", 1) > 1:
         # a performance goes wherever it was recorded, so the circle-walk targets do not apply
         report["checks"].pop("person_frame_ratio", None)
+        if render_report.get("people", 1) > 1:
+            report["checks"].pop("mpjpe_median", None)  # see `multi` instead
     else:
         gate = json.loads((ROOT / "config" / "regression_baseline.json").read_text())
         report["checks"] |= regression_checks(

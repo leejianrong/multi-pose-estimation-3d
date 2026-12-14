@@ -32,3 +32,20 @@ The V1 scenario (one person, real pipeline) still passes its targets and its reg
 - **Ids are never reused** in a run, and a person who jumps further than the gate is a new person, not the same one teleporting.
 
 Tests (`tests/unit/test_tracker.py`): a walker keeps one id; two people keep two; two people crossing 0.7 m apart (detection order shuffled) keep theirs through every frame; coast then drop at 0.5 s and the coasted person keeps moving; return inside the coast time keeps the id, after it does not; ids are not reused; reset restarts them; and fusion itself gives the same id to the same person frame after frame (`test_fusion.py`). The V1 single-person scenario still passes its targets with the tracker in place.
+
+# Multi-person evaluation (MP3D-57)
+
+`posesim.scoring_multi.score_multi` scores fused people against every ground-truth person (`gt_people.json`, MP3D-53). Per frame, estimates are matched to ground truth by Hungarian assignment on the mean per-joint error over joints 5 to 16, accepted under 0.5 m. It reports, overall and per ground-truth person: median and p95 MPJPE of the matched people, **ID switches** (each time the track id a person is matched to differs from the last id they were matched to; a gap with the same id afterwards is not a switch), **misses** (a ground-truth person with no match in a frame) and **false positives** (an estimate matched to nobody). `scripts/run_recorded.py` adds it to its report as `multi` whenever the run has several people.
+
+Tests (`tests/unit/test_scoring_multi.py`): perfect estimates give zero error and no switches; a known swap of two ids mid-run is two switches (one per person) and does not hurt the error; the order of estimates does not matter; a gap with the same id is not a switch, a new id after a gap is; an extra estimate is a false positive and disturbs nothing else; an estimate 2 m off is not matched; frames without ground truth are skipped.
+
+## First real number: three walkers (before MP3D-58 sets targets)
+
+`uv run python scripts/run_recorded.py --people 3 --seed 1 --duration 20` (160 frames, realistic quality, concentric rings, the single-person fusion thresholds):
+
+| | median MPJPE | p95 | ID switches | misses | false positives |
+| --- | --- | --- | --- | --- | --- |
+| all three | 64 mm | 270 mm | 12 | 50 of 480 | 48 |
+| person 0 / 1 / 2 | 65 / 74 / 60 mm | 255 / 282 / 263 mm | 5 / 5 / 2 | | |
+
+The median is inside the 80 mm target the epic sets, but the tail is long and the ids do not hold: 12 switches in 20 s against a target of 0. Node capacity in the same run was 8.6 to 9.7 FPS per node, under 10, as `docs/capacity.md` warned. These are the numbers MP3D-58 has to move.
