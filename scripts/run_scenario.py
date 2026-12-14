@@ -69,6 +69,8 @@ def main() -> int:
         help="walk a seeded tour of the objects (face each, dwell, act) instead of the circle",
     )
     ap.add_argument("--stops", type=int, help="objects to visit on a tour (config default)")
+    ap.add_argument("--people", type=int, default=1, help="scripted walkers, 1 to 5 (MP3D-53)")
+    ap.add_argument("--seed", type=int, default=0, help="seed for the walkers' rings and phases")
     ap.add_argument("--dump-frames", action="store_true", help="keep received JPEGs in the run dir")
     args = ap.parse_args()
 
@@ -127,6 +129,7 @@ def main() -> int:
             + (f"&performance={args.performance}" if args.performance else "")
             + (f"&tour={args.tour}" if args.tour is not None else "")
             + (f"&stops={args.stops}" if args.stops else "")
+            + (f"&people={args.people}&seed={args.seed}" if args.people > 1 else "")
         )
         out = subprocess.run(
             ["node", "scripts/scenario.mjs", url, str(run_dir / "room.png"), str(args.timeout)],
@@ -153,14 +156,17 @@ def main() -> int:
         # Pass/fail uses node capacity, not end-to-end throughput: send_fps and node_fps are
         # reported but depend on the browser's rendering speed (software GL here).
         checks = evaluate(report, TARGETS, list(nodes))
-        if args.performance or args.tour is not None:
+        if args.performance or args.tour is not None or args.people > 1:
             # The person ratio and the baseline are for the scripted circle walk. A performance
             # goes wherever it was recorded, including where fewer than 2 cameras see; the ratio
-            # is still reported.
+            # is still reported. With several people fusion still follows one until MP3D-55.
             checks.pop("person_frame_ratio", None)
         else:
             gate = json.loads((ROOT / "config" / "regression_baseline.json").read_text())
             checks |= regression_checks(report, baseline_for(gate, report.get("quality", "")))
+    gt_people = report.pop("gt_people_by_frame", None)
+    if gt_people:
+        (run_dir / "gt_people.json").write_text(json.dumps(gt_people))
     labels = report.pop("labels_by_frame", None)
     if labels:
         write_jsonl(run_dir / "labels.jsonl", windows(labels, args.fps))
