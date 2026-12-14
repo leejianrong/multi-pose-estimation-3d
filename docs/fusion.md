@@ -78,3 +78,24 @@ Levers, for a follow-up card: turn on `single_view` with the tracker so an occlu
 - **Sound per person.** `nearestDistances` (`app/src/proximity.ts`) is the distance of the closest person to each object, and the mixer turns it into gains, so two people at two objects make both sound and one person only theirs (tested through `ProximityMixer`). The limb mapping and the action sounds already follow the person nearest each sculpture (MP3D-50 and 51). Coasting people count for zones and sound, so a short drop does not cut the sound.
 
 Not checked on screen: the colours are tested as data, but I have not looked at the room view with two live people in it.
+
+## Trying to move the crossing results (MP3D-62, not solved)
+
+`run_crossing.py` now saves each node's output (`poses_<cam>.jsonl`), and `scripts/refuse.py runs/<id>-crossing/people5 --set tracker.coast_s=1.5` fuses, tracks and scores it again with changed settings in seconds, so a setting can be tried without rendering.
+
+Two things first. The same scenario scored differently on two runs (three people: 5 ID switches, then 15; five people: 30, then 20), so the detector output varies from run to run and single numbers are noisy by about a factor of two. And `refuse.py` fuses every frame with all the poses that arrived, where live fusion waits 150 ms and sometimes goes without a slow camera, so its baseline is a little different from the live score (3 people: 90 mm and 26 switches against 65 mm and 15).
+
+One sweep on the second run's saved poses (ID switches, misses and false positives per scenario):
+
+| setting | 3 people | 5 people |
+| --- | --- | --- |
+| as shipped (coast 0.5 s, gate 0.6 m) | 26 sw, 167 miss, 30 fp, 90 mm | 20 sw, 209 miss, 74 fp, 71 mm |
+| single-view lift on | 28 sw, 47 miss, **142 fp**, 222 mm | 55 sw, 78 miss, **336 fp**, 189 mm |
+| coast 1.5 s | 13 sw, 131 miss, 80 fp, 122 mm | 14 sw, 177 miss, 134 fp, 77 mm |
+| coast 3 s, gate 1.0 m | 3 sw, 101 miss, 97 fp, 144 mm | 17 sw, 188 miss, 175 fp, 77 mm |
+
+- **The single-view lift does not help.** It fills in missed people but with the wrong depth, so it adds more false skeletons than it saves, raises the error to 190 to 220 mm and, with five people, doubles the switches. It stays off.
+- **A longer coast trades switches for ghosts.** Three people drop from 26 to 3 switches at a 3 s coast and a 1 m gate, but false positives (the coasted copies of people who have gone or turned up elsewhere) triple and the median error goes to 144 mm; at five people it barely helps. Coasted people also count for zones and sound, so ghosts would sound. So the shipped 0.5 s is kept.
+- **The real cause is upstream.** A third to a half of person-frames have no skeleton at all: two or fewer views of someone hidden behind another walker. No tracker setting fixes frames that are not there. The levers left are in perception: more cameras or a better camera layout for this room (the coverage tool can test layouts), a detector that finds partly hidden people, and the threads per node for capacity.
+
+The card stays open with these results.
