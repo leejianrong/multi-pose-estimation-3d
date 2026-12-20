@@ -103,3 +103,7 @@ The others walk concentric rings around the room centre (`app/src/crowd.ts`), 0.
 The render report has `people` and, when there is more than one, `gt_people_by_frame` (every person's COCO-17 ground truth per frame, index 0 being `gt_by_frame`); the runners save it as `gt_people.json`. With several people the person-ratio gate and the baseline are skipped, as for a performance: fusion still follows a single person until MP3D-55, so MPJPE with more than one walker is not yet meaningful.
 
 ![Five walkers seen by one camera](img/five-people.jpg)
+
+## People on the live dashboard (MP3D-68)
+
+`?people=N` used to work only on the plain sim page (`make dev`) and in headless runs: the live dashboard builds its simulation inside `<posesim-feeder>` (the cameras) and `<posesim-room>` (what you watch), and both made a one-figure sim. They now take a `session` prop (`people`, `seed`, `layout`, read by `readSession` in `app/src/session.ts`), and the page URL overrides it, so `http://localhost:8000/?people=3` works. `POSESIM_PEOPLE=3 make demo` sets the default. Both elements must agree, or the room view shows people the cameras never saw; figure 0 is still the one you drive, and the others walk scripted paths.

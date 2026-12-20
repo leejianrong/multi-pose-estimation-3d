@@ -81,6 +81,12 @@ RENDER = json.loads((ROOT / "config" / "render.json").read_text())
 QUALITY = os.environ.get(
     "POSESIM_QUALITY"
 )  # draft | normal | realistic; default in config/render.json
+# who walks the room; the entry screen replaces these. A ?people=3 on the page URL also works.
+SESSION = {
+    "people": int(os.environ.get("POSESIM_PEOPLE", "1")),
+    "seed": int(os.environ.get("POSESIM_SEED", "0")),
+    "layout": os.environ.get("POSESIM_LAYOUT", "rings"),
+}
 
 
 class LiveContext:
@@ -297,6 +303,7 @@ def build_live(
                     render=RENDER,
                     quality=QUALITY,
                     objects=ctx.objects,
+                    session=SESSION,
                     trackIds=mon.people_ids,
                     people=mon.people3d,
                     t=mon.sim_t,
@@ -319,6 +326,7 @@ def build_live(
                     calibs=ctx.calibs,
                     objects=ctx.objects,
                     repoBase="/repo",
+                    session=SESSION,
                     host=HOST,
                     fps=10,
                 ),
