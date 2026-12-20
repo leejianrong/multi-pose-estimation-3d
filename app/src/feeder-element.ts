@@ -15,6 +15,7 @@ import { frameLabel } from "./labels";
 import { PuppetDriver } from "./puppet-driver";
 import { sendLabel } from "./puppet-bus";
 import { Sim } from "./sim";
+import { readSession, type Session } from "./session";
 import { ProximityMixer, pulseIntensity } from "./sound-mix";
 import { nearestDistances, pelvisXY } from "./proximity";
 import type { Calibration, GtSkeleton, RoomConfig, Skeleton3D } from "./types";
@@ -45,6 +46,7 @@ export default class Feeder extends HTMLElement {
   #fps = 10;
   #render?: RenderConfig;
   #quality: string | null = null;
+  #session?: Partial<Session>;
   #started = false;
   #timer = 0;
   #pulseRaf = 0;
@@ -82,6 +84,9 @@ export default class Feeder extends HTMLElement {
   set quality(v: string | null) {
     this.#quality = v;
   }
+  set session(v: Partial<Session>) {
+    this.#session = v;
+  }
   set fps(v: number) {
     this.#fps = v;
   }
@@ -99,7 +104,8 @@ export default class Feeder extends HTMLElement {
   #maybeStart(): void {
     if (this.#started || !this.isConnected || !this.#cfg || !this.#render || !this.#calibs.length || !this.#specs.length) return;
     this.#started = true;
-    void this.#run(this.#cfg, this.#calibs, this.#specs).catch((e) => (this.#caption.textContent = `simulation failed: ${e}`));
+    // props arrive one after another in the same tick: start once all of them have been set
+    void Promise.resolve().then(() => this.#run(this.#cfg!, this.#calibs, this.#specs)).catch((e) => (this.#caption.textContent = `simulation failed: ${e}`));
   }
 
   async #run(cfg: RoomConfig, calibs: Calibration[], specs: ObjectSpec[]): Promise<void> {
@@ -109,7 +115,8 @@ export default class Feeder extends HTMLElement {
     const url = (p: string) => `${this.#repoBase}/${p}`;
     this.#caption.textContent = "simulation: loading avatar";
     await sim.loadRoom(url);
-    await sim.load(url(cfg.avatar.path), url(cfg.avatar.animation_path), cfg.avatar.clip);
+    const session = readSession(this.#session, location.search);
+    await sim.load(url(cfg.avatar.path), url(cfg.avatar.animation_path), cfg.avatar.clip, session.people, session.seed, session.layout);
 
     const puppet = new PuppetDriver(sim, cfg, this.#fps);
     puppet.setObjects(sculptures.map((o) => ({ id: o.spec.id, footprint: o.footprint })));

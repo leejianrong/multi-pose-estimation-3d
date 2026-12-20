@@ -9,6 +9,7 @@
  *   repoBase  URL prefix that serves the repo's `assets/` folder (same origin)
  */
 import { trackColorNumber } from "./track-color";
+import { readSession, type Session } from "./session";
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { prepareRender } from "./lighting";
@@ -151,6 +152,10 @@ export default class RoomView extends HTMLElement {
   set quality(v: string | null) {
     this.#quality = v;
   }
+  #session?: Partial<Session>;
+  set session(v: Partial<Session>) {
+    this.#session = v;
+  }
   #configPending?: RoomConfig;
 
   set config(cfg: RoomConfig) {
@@ -160,16 +165,22 @@ export default class RoomView extends HTMLElement {
     }
     if (!cfg || cfg === this.#config) return;
     this.#config = cfg;
-    const sim = new Sim(cfg, resolveLevel(this.#render, this.#quality));
+    // props arrive one after another in the same tick: build once all of them have been set
+    queueMicrotask(() => this.#build(cfg));
+  }
+
+  #build(cfg: RoomConfig): void {
+    const sim = new Sim(cfg, resolveLevel(this.#render!, this.#quality));
     sim.scene.add(this.#sculptures, this.#skeletons);
     this.#sim = sim;
     this.#rebuildObjects(); // the shadows need the level, so objects set earlier are built again
     this.#dirty = true;
     this.#status.textContent = "loading avatar...";
     const url = (p: string) => `${this.#repoBase}/${p}`;
+    const session = readSession(this.#session, location.search);
     void sim.loadRoom(url).then(() => (this.#dirty = true));
     sim
-      .load(url(cfg.avatar.path), url(cfg.avatar.animation_path), cfg.avatar.clip)
+      .load(url(cfg.avatar.path), url(cfg.avatar.animation_path), cfg.avatar.clip, session.people, session.seed, session.layout)
       .then(() => {
         this.#loading = false;
         sim.update(this.#t);
