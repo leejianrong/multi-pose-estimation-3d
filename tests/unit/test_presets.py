@@ -1,4 +1,4 @@
-"""The room presets on the entry screen (MP3D-70): each one loads, is covered by the cameras, and has what its card says."""
+"""The room presets on the entry screen (MP3D-70): they load, the cameras see the floor, cards match."""
 
 import json
 from pathlib import Path
@@ -31,10 +31,17 @@ def test_each_preset_loads_and_matches_its_card(preset):
 def test_cameras_see_the_middle_of_the_floor(preset):
     layout = load(ROOT / "designs" / f"{preset['id']}.json")
     w, d, _ = layout.room.size
-    # people keep 0.5 m from the walls and mostly walk well inside: judge the floor 1.5 m in from them
+    # people keep 0.5 m from the walls and mostly walk inside: judge the floor 1.5 m in from them
     region = (-(w / 2 - 1.5), -(d / 2 - 1.5), w / 2 - 1.5, d / 2 - 1.5)
     if preset["id"] == "default":
-        region = (-1.5, -1.5, 1.5, 1.5)  # the tuned rig only sees the middle well (docs/layout.md); it must not change
+        region = (
+            -1.5,
+            -1.5,
+            1.5,
+            1.5,
+        )  # the tuned rig only sees the middle well (docs/layout.md); it must not change
     report = coverage(layout, region=region)
     blind = report.blind.sum() / report.evaluated.sum()
-    assert blind <= 0.1, f"{preset['id']}: {blind:.0%} of the walking area is seen by fewer than 2 cameras"
+    assert blind <= 0.1, (
+        f"{preset['id']}: {blind:.0%} of the walking area is seen by fewer than 2 cameras"
+    )
