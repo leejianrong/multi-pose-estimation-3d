@@ -86,6 +86,7 @@ SESSION = {
     "people": int(os.environ.get("POSESIM_PEOPLE", "1")),
     "seed": int(os.environ.get("POSESIM_SEED", "0")),
     "layout": os.environ.get("POSESIM_LAYOUT", "rings"),
+    "characters": os.environ.get("POSESIM_CHARACTERS", "mix"),
 }
 
 

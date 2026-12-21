@@ -71,6 +71,11 @@ def main() -> int:
     ap.add_argument("--stops", type=int, help="objects to visit on a tour (config default)")
     ap.add_argument("--people", type=int, default=1, help="scripted walkers, 1 to 5 (MP3D-53)")
     ap.add_argument("--seed", type=int, default=0, help="seed for the walkers' rings and phases")
+    ap.add_argument(
+        "--characters",
+        choices=["male", "female", "mix"],
+        help="who walks: default is male for one person, a mix for several",
+    )
     ap.add_argument("--dump-frames", action="store_true", help="keep received JPEGs in the run dir")
     args = ap.parse_args()
 
@@ -130,6 +135,7 @@ def main() -> int:
             + (f"&tour={args.tour}" if args.tour is not None else "")
             + (f"&stops={args.stops}" if args.stops else "")
             + (f"&people={args.people}&seed={args.seed}" if args.people > 1 else "")
+            + (f"&characters={args.characters}" if args.characters else "")
         )
         out = subprocess.run(
             ["node", "scripts/scenario.mjs", url, str(run_dir / "room.png"), str(args.timeout)],

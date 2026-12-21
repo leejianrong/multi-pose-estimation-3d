@@ -126,7 +126,7 @@ async function main(): Promise<void> {
   // ?people=N (1 to 5): that many scripted walkers, ?seed=S for their paths; ?layout=crossing sends them back and forth across the room instead of round rings
   const session = readSession(undefined, location.search);
   const people = session.people;
-  await sim.load(`/repo/${cfg.avatar.path}`, `/repo/${cfg.avatar.animation_path}`, cfg.avatar.clip, people, session.seed, session.layout);
+  await sim.load(`/repo/${cfg.avatar.path}`, `/repo/${cfg.avatar.animation_path}`, cfg.avatar.clip, people, session.seed, session.layout, session.characters, `/repo/${cfg.avatar.female_path}`);
   // ?performance=<repo path>: replay a recorded puppet performance instead of the scripted walk.
   const perfPath = q.get("performance");
   // ?tour=<seed>: a seeded waypoint tour of the objects (dwell, face, act) instead.

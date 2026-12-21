@@ -184,7 +184,7 @@ export default class RoomView extends HTMLElement {
       this.#dirty = true;
     });
     sim
-      .load(url(cfg.avatar.path), url(cfg.avatar.animation_path), cfg.avatar.clip, session.people, session.seed, session.layout)
+      .load(url(cfg.avatar.path), url(cfg.avatar.animation_path), cfg.avatar.clip, session.people, session.seed, session.layout, session.characters, url(cfg.avatar.female_path))
       .then(() => {
         this.#loading = false;
         sim.update(this.#t);

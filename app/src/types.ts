@@ -55,6 +55,7 @@ export interface RoomConfig {
   cameras: { id: string }[];
   avatar: {
     path: string;
+    female_path: string;
     animation_path: string;
     clip: string;
     path_radius: number;

@@ -10,6 +10,7 @@ import { resolveWalkers } from "./collide";
 import type { Pt } from "./proximity";
 import { crossingPaths, crowdPaths } from "./crowd";
 import { Figure } from "./figure";
+import { avatarFor, type Characters } from "./session";
 import type { ManualGoals } from "./limb-goals";
 import type { ActiveAction } from "./puppet-bus";
 import type { PuppetState } from "./puppet";
@@ -208,9 +209,24 @@ export class Sim {
    * copy bound by bone name. Figure 0 walks the original circle (or is the puppet); the others walk
    * seeded rings of their own, see crowd.ts. `clip` is the scripted walk.
    */
-  async load(url: string, animationUrl: string, clip: string, people = 1, seed = 0, layout: "rings" | "crossing" = "rings"): Promise<void> {
+  async load(
+    url: string,
+    animationUrl: string,
+    clip: string,
+    people = 1,
+    seed = 0,
+    layout: "rings" | "crossing" = "rings",
+    characters: Characters = "male",
+    femaleUrl = url,
+  ): Promise<void> {
     const loader = new GLTFLoader();
-    const [gltf, anims] = await Promise.all([loader.loadAsync(url), loader.loadAsync(animationUrl)]);
+    const kinds = Array.from({ length: people }, (_, i) => avatarFor(characters, i));
+    const [male, female, anims] = await Promise.all([
+      kinds.includes("male") ? loader.loadAsync(url) : null,
+      kinds.includes("female") ? loader.loadAsync(femaleUrl) : null,
+      loader.loadAsync(animationUrl),
+    ]);
+    const models = { male: male?.scene, female: female?.scene };
     const { path_radius: radius, speed_mps: speed } = this.cfg.avatar;
     const maxRadius = Math.min(this.cfg.size[0], this.cfg.size[1]) / 2 - 0.5;
     const [W, D] = this.cfg.size;
@@ -220,7 +236,9 @@ export class Sim {
         : crowdPaths(people, seed, { radius, speed }, maxRadius);
     paths.forEach((path, i) => {
       const fig = new Figure(this.cfg, this.level.contact_shadows, path);
-      fig.attach(i === 0 ? gltf.scene : cloneSkinned(gltf.scene), anims, clip, animationUrl);
+      const base = models[kinds[i]]!;
+      // The first figure of each kind uses the loaded scene itself; the rest get their own copy.
+      fig.attach(kinds.indexOf(kinds[i]) === i ? base : cloneSkinned(base), anims, clip, animationUrl);
       this.scene.add(fig.avatar);
       if (fig.shadow) this.scene.add(fig.shadow);
       this.figures.push(fig);

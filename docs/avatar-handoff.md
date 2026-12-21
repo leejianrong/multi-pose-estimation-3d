@@ -35,3 +35,7 @@ Known facts worth keeping:
 - Detector finds the person in at least 95% of frames per camera (`replay_frames.py`).
 - Median MPJPE at most 80 mm and at least 95% of frames with a 3D person (`run_scenario.py` exits 0).
 - `ASSETS.md` updated. Then finish MP3D-5, 7 and 8 and mark the PR ready.
+
+## Female avatar (MP3D-74)
+
+`avatar.female_path` in `config/room.json` is the second character (Quaternius `Superhero_Female`, same rig and the same animation library, so the bone names and clips are shared). `Session.characters` (`male`, `female`, `mix`; URL `?characters=`, env `POSESIM_CHARACTERS`) decides who wears which; a mix alternates male, female, male... so a single person is still the male figure. Checked with `run_scenario.py --characters female`: as-is MPJPE 34 mm against 445 mm L/R-swapped.
