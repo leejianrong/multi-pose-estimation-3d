@@ -1,4 +1,6 @@
 /** Where the controlled figure is and how it moves (MP3D-39). Pure maths, no three.js, so it is testable. */
+import { pushOutOfPolygon } from "./collide";
+import type { Pt } from "./proximity";
 
 export interface PuppetConfig {
   speed_mps: number;
@@ -25,6 +27,8 @@ export class Puppet {
   state: PuppetState;
   target: [number, number] | null = null;
   private faceHeading: number | null = null;
+  /** Sculpture footprints the figure cannot walk into, and how close it may come (MP3D-72). */
+  blockers: { footprints: Pt[][]; margin: number } = { footprints: [], margin: 0 };
 
   constructor(
     private cfg: PuppetConfig,
@@ -108,7 +112,8 @@ export class Puppet {
     s.heading = wrap(s.heading + Math.max(-maxTurn, Math.min(maxTurn, turn)));
     let step = this.cfg.speed_mps * dt;
     if (this.target) step = Math.min(step, Math.hypot(this.target[0] - s.x, this.target[1] - s.y));
-    const [nx, ny] = this.clamp(s.x + dx * step, s.y + dy * step, room);
+    const [nx, ny] = this.block(this.clamp(s.x + dx * step, s.y + dy * step, room));
+    if (this.target && Math.hypot(nx - s.x, ny - s.y) < step * 0.05) this.target = null; // pressed against a sculpture
     s.speed = Math.hypot(nx - s.x, ny - s.y) / dt;
     s.x = nx;
     s.y = ny;
@@ -116,6 +121,12 @@ export class Puppet {
       this.target = null;
       s.speed = 0;
     }
+  }
+
+  private block(p: Pt): Pt {
+    let q = p;
+    for (const fp of this.blockers.footprints) q = pushOutOfPolygon(q, fp, this.blockers.margin);
+    return q;
   }
 
   private clamp(x: number, y: number, room: [number, number]): [number, number] {

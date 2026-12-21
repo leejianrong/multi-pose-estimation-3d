@@ -69,6 +69,7 @@ export interface RoomConfig {
     wall: SurfaceTextures;
     baseboard: { height_m: number; thickness_m: number; color: string };
   };
+  collision: { person_gap_m: number; object_margin_m: number; wall_margin_m: number };
   lighting: { hdri: string; environment_intensity: number; exposure: number };
   audio: { rolloff: number; min_distance_m: number; source_height_m: number };
   action_sounds: Record<string, import("./action-sound").ActionPatch>;

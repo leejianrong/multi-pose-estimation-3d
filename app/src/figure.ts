@@ -231,10 +231,22 @@ export class Figure {
     bone.updateMatrixWorld(true);
   }
 
-  /** Walk this figure's ring (the original circle for figure 0); t in seconds. Does nothing while puppeted. */
-  update(t: number): void {
-    if (this.puppetMode) return;
+  /** Where the scripted path wants this figure at `t`, or where the puppet has it. */
+  wantedAt(t: number): [number, number] {
+    if (this.puppetMode) return [this.avatar.position.x, this.avatar.position.y];
     const at = walkerAt(this.path, t);
+    return [at.x, at.y];
+  }
+
+  get fixedInPlace(): boolean {
+    return this.puppetMode;
+  }
+
+  /** Walk this figure's ring (the original circle for figure 0); t in seconds. Does nothing while puppeted. */
+  update(t: number, spot?: [number, number]): void {
+    if (this.puppetMode) return;
+    const at = { ...walkerAt(this.path, t) };
+    if (spot) [at.x, at.y] = spot; // where the collision rules let it stand
     this.avatar.position.set(at.x, at.y, 0);
     this.avatar.rotation.z = at.heading + this.yawOffset; // facing the tangent
     this.shadow?.position.set(at.x, at.y, 0.004);

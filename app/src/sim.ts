@@ -5,6 +5,7 @@ import { contactShadow, footprintEllipse } from "./contact-shadow";
 import { loadEnvironment } from "./lighting";
 import type { NamedCondition, NamedLevel } from "./render";
 import type { SculptureObject } from "./objects";
+import { resolveWalkers } from "./collide";
 import type { Pt } from "./proximity";
 import { crossingPaths, crowdPaths } from "./crowd";
 import { Figure } from "./figure";
@@ -18,6 +19,7 @@ THREE.Object3D.DEFAULT_UP.set(0, 0, 1); // room frame: Z up, +Y front
 export class Sim {
   readonly scene = new THREE.Scene();
   readonly figures: Figure[] = [];
+  private footprints: Pt[][] = [];
   private floorMat: THREE.MeshStandardMaterial;
   private wallMat: THREE.MeshStandardMaterial;
   private wallSize: [number, number, number];
@@ -94,6 +96,7 @@ export class Sim {
 
   /** Put a sculpture in the room with its floor shadow. */
   addSculpture(o: SculptureObject): void {
+    this.footprints.push(o.footprint);
     this.scene.add(o.mesh);
     const shadow = this.sculptureShadow(o.footprint);
     if (shadow) this.scene.add(shadow);
@@ -191,7 +194,15 @@ export class Sim {
 
   /** Every figure walks its ring at time `t` (the puppeted one stays where the puppet put it). */
   update(t: number): void {
-    for (const f of this.figures) f.update(t);
+    const { person_gap_m, object_margin_m, wall_margin_m } = this.cfg.collision;
+    const rules = { personGap: person_gap_m, objectMargin: object_margin_m, halfX: this.cfg.size[0] / 2 - wall_margin_m, halfY: this.cfg.size[1] / 2 - wall_margin_m };
+    const spots = resolveWalkers(
+      this.figures.map((f) => f.wantedAt(t)),
+      this.figures.map((f) => f.fixedInPlace),
+      this.footprints,
+      rules,
+    );
+    this.figures.forEach((f, i) => f.update(t, spots[i]));
   }
 
   /** Ground truth of the main figure. */
