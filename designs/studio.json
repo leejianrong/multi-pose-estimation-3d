@@ -1,0 +1,138 @@
+{
+  "version": 2,
+  "name": "studio",
+  "room": {
+    "size": [
+      6.0,
+      5.0,
+      3.0
+    ]
+  },
+  "image": {
+    "width": 640,
+    "height": 480
+  },
+  "cameras": [
+    {
+      "id": "cam0",
+      "position": [
+        -2.6,
+        -2.1,
+        2.8
+      ],
+      "target": [
+        0.0,
+        0.0,
+        0.9
+      ],
+      "vfov_deg": 55.0,
+      "dist": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "id": "cam1",
+      "position": [
+        2.6,
+        -2.1,
+        2.8
+      ],
+      "target": [
+        0.0,
+        0.0,
+        0.9
+      ],
+      "vfov_deg": 55.0,
+      "dist": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "id": "cam2",
+      "position": [
+        0.0,
+        2.1,
+        2.8
+      ],
+      "target": [
+        0.0,
+        0.0,
+        0.9
+      ],
+      "vfov_deg": 55.0,
+      "dist": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ]
+    }
+  ],
+  "objects": [
+    {
+      "id": "obj0",
+      "seed": 11,
+      "position": [
+        -1.6,
+        0.9
+      ],
+      "yaw_deg": 15.0,
+      "size": [
+        1.4,
+        0.8,
+        0.9
+      ],
+      "waves": 3,
+      "amplitude": 0.16,
+      "color": "#7a4fa3",
+      "material": "resin"
+    },
+    {
+      "id": "obj1",
+      "seed": 23,
+      "position": [
+        1.7,
+        -0.6
+      ],
+      "yaw_deg": -30.0,
+      "size": [
+        1.2,
+        0.8,
+        0.8
+      ],
+      "waves": 3,
+      "amplitude": 0.16,
+      "color": "#d19a2a",
+      "material": "resin"
+    }
+  ],
+  "speakers": [
+    {
+      "id": "spk-left",
+      "position": [
+        -2.5,
+        2.2,
+        1.0
+      ],
+      "channel": "left"
+    },
+    {
+      "id": "spk-right",
+      "position": [
+        2.5,
+        2.2,
+        1.0
+      ],
+      "channel": "right"
+    }
+  ]
+}

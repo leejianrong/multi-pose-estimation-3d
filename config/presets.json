@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "presets": [
+    { "id": "default", "title": "Open floor", "blurb": "Three sculptures in a plain 8 by 6 m room. The room the pipeline was tuned in.", "objects": 3, "people": 1 },
+    { "id": "studio", "title": "Studio", "blurb": "A small 6 by 5 m room with two sculptures. People are always close to something.", "objects": 2, "people": 2 },
+    { "id": "gallery", "title": "Gallery", "blurb": "A wide 10 by 7 m hall with five sculptures to browse between.", "objects": 5, "people": 3 },
+    { "id": "corridor", "title": "Corridor", "blurb": "A long, narrow 12 by 4.5 m room with four sculptures in a zig-zag. People pass each other here.", "objects": 4, "people": 3 },
+    { "id": "atrium", "title": "Atrium", "blurb": "A square 9 by 9 m room with four sculptures in a ring and open floor in the middle.", "objects": 4, "people": 4 }
+  ]
+}

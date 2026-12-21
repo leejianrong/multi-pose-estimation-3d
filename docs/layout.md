@@ -102,3 +102,7 @@ The **Design library** card lists every file in `designs/` with its name and cou
 - `default` is built in: it can be duplicated but not renamed or deleted, because tests and the demo start from it. Names that clash with an existing design are refused, so nothing is overwritten silently.
 - Names are checked and a stem cannot contain a path, so the library cannot reach outside `designs/`. Logic and tests: `python/posesim/design_library.py`, `tests/unit/test_design_library.py`.
 - Not done: the thumbnail is drawn at the size of its container, so it is larger than it needs to be.
+
+## Presets (MP3D-70)
+
+Five rooms to start from, listed with their card copy in `config/presets.json`: `default` (open floor), `studio`, `gallery`, `corridor` and `atrium`. All but `default` are written by `scripts/make_presets.py` (edit the table there and rerun; it loads each file back, so a sculpture through a wall fails loudly). Wider or longer rooms get a wider lens so the three cameras still overlap. `tests/unit/test_presets.py` checks that each preset loads, that its card matches its sculpture count, and that at most 10% of the floor 1.5 m in from the walls is seen by fewer than two cameras. `default` is the tuned rig and only the middle ±1.5 m is checked.
