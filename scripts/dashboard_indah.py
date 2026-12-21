@@ -1,15 +1,17 @@
 """The posesim app, built with indah: design a room, then run it live. Optional dependency.
 
-One process, two modes. Setup mode (scripts/setup_page.py) is the room editor with a 3D preview;
-**Go live** applies the design: calibration is regenerated, the camera nodes and fusion are
-restarted from it (python/posesim/services.py) and the page reloads into live mode. Live mode
-connects to the camera nodes' /poses and the fusion websocket: per-camera FPS and latency, a timing
-chart, 2D keypoints per camera, the 3D room view and the simulation that feeds the cameras (the
-<posesim-feeder> module; it reports each frame's MPJPE to fusion on /accuracy). **Edit design**
-goes back to setup. `make demo` starts in live mode with designs/default.json, `make design` in
-setup mode. Build the browser modules first with `npm run build:modules` in app/.
+One process, three modes. Entry mode (scripts/entry_page.py) is the start screen: pick a room,
+people, characters and quality. Setup mode (scripts/setup_page.py) is the room editor with a 3D
+preview, opened from "Design your own". **Go live** applies the design: calibration is regenerated,
+the camera nodes and fusion are restarted from it (python/posesim/services.py) and the page reloads
+into live mode. Live mode connects to the camera nodes' /poses and the fusion websocket:
+per-camera FPS and latency, a timing chart, 2D keypoints per camera, the 3D room view and the
+simulation that feeds the cameras (the <posesim-feeder> module; it reports each frame's MPJPE to
+fusion on /accuracy). **Edit design** goes back to the entry screen. `make demo` starts on the entry
+screen; POSESIM_MODE=live skips it and runs designs/default.json (or POSESIM_DESIGN) with the
+POSESIM_* settings. Build the browser modules first with `npm run build:modules` in app/.
 
-    POSESIM_MODE=setup uv run --with indah python scripts/dashboard_indah.py
+    uv run --with indah python scripts/dashboard_indah.py
 """
 
 # pyright: basic
@@ -30,6 +32,7 @@ from statistics import median
 import indah  # type: ignore[import-not-found]
 import websockets
 
+from entry_page import build_entry
 from posesim.coverage import layout_to_calibrations
 from posesim.layout import DESIGNS_DIR, Layout, load
 from posesim.services import FUSION_PORT, NODE_PORT_BASE, Plan, ServiceManager
@@ -70,12 +73,17 @@ MODULE_NAMES = (
     "puppet",
     "timeline",
     "reload",
+    "entry",
 )
 MODULES = {name: ROOT / "app" / f"dist-{name}" / f"{name}.js" for name in MODULE_NAMES}
 HAVE_MODULES = all(p.exists() for p in MODULES.values())  # built by `npm run build:modules` in app/
 if HAVE_MODULES:
     for name, path in MODULES.items():
-        events = {"editor": ["change", "select"], "designer": ["change"]}.get(name, [])
+        events = {
+            "editor": ["change", "select"],
+            "designer": ["change"],
+            "entry": ["go", "design"],
+        }.get(name, [])
         indah.register_component(f"posesim-{name}", module=path, events=events)
 RENDER = json.loads((ROOT / "config" / "render.json").read_text())
 QUALITY = os.environ.get(
@@ -375,7 +383,9 @@ class App:
     """Which page the server builds, and the services behind live mode (one user, one process)."""
 
     def __init__(self) -> None:
-        self.mode = "setup"
+        self.mode = {"live": "live", "setup": "setup"}.get(
+            os.environ.get("POSESIM_MODE", ""), "entry"
+        )
         self.layout = load(Path(os.environ.get("POSESIM_DESIGN", DESIGNS_DIR / "default.json")))
         self.services = ServiceManager(ROOT / "runs" / "live")
         self.context: LiveContext | None = None
@@ -386,10 +396,11 @@ class App:
         self.context = LiveContext(layout, plan)
         self.mode = "live"
 
-    def go_setup(self) -> None:
+    def go_entry(self) -> None:
+        """Stop the services and show the entry screen again."""
         self.services.stop()
         self.context = None
-        self.mode = "setup"
+        self.mode = "entry"
 
 
 APP = App()
@@ -415,7 +426,7 @@ def build(ctx: indah.Context) -> indah.Session:
     if APP.mode == "live" and APP.context is not None:
 
         def edit_design() -> None:
-            APP.go_setup()
+            APP.go_entry()
             bump()
 
         return indah.Session(build_live(APP.context, reload_token, edit_design))
@@ -428,8 +439,30 @@ def build(ctx: indah.Context) -> indah.Session:
         bump()
         return None
 
+    if APP.mode == "entry":
+
+        async def go_with_choice(layout: Layout, session: dict, quality: str) -> str | None:
+            global QUALITY
+            SESSION.update(session)
+            QUALITY = quality
+            return await go_live(layout)
+
+        def open_editor() -> None:
+            APP.mode = "setup"
+            bump()
+
+        return indah.Session(
+            build_entry(QUALITY or RENDER["default"], go_with_choice, open_editor, reload_token)
+        )
+
+    def back_to_entry() -> None:
+        APP.mode = "entry"
+        bump()
+
     return indah.Session(
-        build_setup(APP.layout, BASE_ROOM, RENDER, QUALITY or "normal", go_live, reload_token)
+        build_setup(
+            APP.layout, BASE_ROOM, RENDER, QUALITY or "normal", go_live, reload_token, back_to_entry
+        )
     )
 
 
@@ -445,7 +478,7 @@ from starlette.staticfiles import StaticFiles  # type: ignore[import-not-found] 
 app.router.routes.append(Mount("/repo/assets", StaticFiles(directory=ROOT / "assets")))
 
 if __name__ == "__main__":
-    if os.environ.get("POSESIM_MODE", "live") == "live":
+    if APP.mode == "live":
         print(
             "Starting cameras and fusion (the first run downloads the pose models)...", flush=True
         )

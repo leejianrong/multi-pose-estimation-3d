@@ -11,12 +11,8 @@ setup: ## Install Python and Node dependencies (frozen)
 dev: ## Start the sim app (Vite picks a free port)
 	cd app && npm run dev
 
-demo: ## One-page live demo: nodes, fusion and the indah dashboard (open the printed URL in Chrome)
+demo: ## Entry screen, then the live dashboard (open the printed URL in Chrome)
 	uv run python scripts/demo.py
-
-design: ## Setup screen: design a room, preview it, then go live from the page
-	cd app && npm run build:modules
-	POSESIM_MODE=setup uv run --with indah python scripts/dashboard_indah.py
 
 lint: ## Ruff, pyright, tsc
 	uv run ruff check . && uv run ruff format --check .

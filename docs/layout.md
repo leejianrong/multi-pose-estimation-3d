@@ -30,7 +30,7 @@ Whether the cameras actually cover the floor is a separate check (MP3D-32).
 
 ## Setup screen (MP3D-33)
 
-`make design` builds the editor module and runs `scripts/setup_indah.py`, an indah page with the `<posesim-editor>` element (`app/src/editor-element.ts`).
+`make demo` opens the entry screen, and "Design your own" there opens the editor (`scripts/setup_page.py`, an indah page with the `<posesim-editor>` element (`app/src/editor-element.ts`)).
 
 ![Setup editor](img/setup-editor.png)
 
@@ -54,7 +54,7 @@ A rig problem is easy to see here: below, cam0 was dragged to the back-left corn
 
 ## Setup to live (MP3D-38)
 
-One indah app (`scripts/dashboard_indah.py`) with two modes. `make design` starts it in setup mode; `make demo` starts it live with `designs/default.json`.
+One indah app (`scripts/dashboard_indah.py`) with three modes: entry (`scripts/entry_page.py`, the start screen), setup (the room editor) and live. `make demo` starts on the entry screen; `POSESIM_MODE=live` starts live with `designs/default.json`.
 
 **Go live** applies the design in the editor: `posesim.services.ServiceManager` regenerates the calibration into `runs/live/calibration/`, stops the camera nodes and fusion, and starts one node per camera (ports 9001 upward) plus fusion (9100) against that calibration, then the page reloads into live mode, which builds the dashboard, room view and simulation for that design. **Edit design** stops the services and goes back to setup. The demo process is never restarted. With the models cached, going live took about 4 seconds here.
 
