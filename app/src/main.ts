@@ -145,7 +145,9 @@ async function main(): Promise<void> {
         })
       : null;
   (window as unknown as { __performance: Performance | null }).__performance = perf; // so a run can keep the plan
-  const player = perf && new PerformancePlayer(perf, new PuppetSession(sim, cfg, camFps, perf.start));
+  const replay = perf && new PuppetSession(sim, cfg, camFps, perf.start);
+  replay?.setObjects(sculptures.map((o) => o.footprint));
+  const player = perf && replay && new PerformancePlayer(perf, replay);
   const pose = (frame: number): FrameLabel => {
     if (player) return frameLabel(player.step(frame));
     sim.update(frame / camFps);

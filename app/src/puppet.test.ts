@@ -131,3 +131,29 @@ test("it can say whether it has finished turning", () => {
   run(p, 0.5, none);
   expect(p.turning).toBe(false);
 });
+
+const EAST = 0;
+const wall: [number, number][] = [
+  [1, -1],
+  [1.5, -1],
+  [1.5, 1],
+  [1, 1],
+];
+
+test("stops at the margin in front of a sculpture, and slides along it", () => {
+  const p = new Puppet(cfg, 0, 0, 0);
+  p.blockers = { footprints: [wall], margin: 0.2 };
+  run(p, 3, { forward: 1, right: 0 }, EAST);
+  expect(p.state.x).toBeLessThanOrEqual(0.8 + 1e-6);
+  expect(p.state.x).toBeGreaterThan(0.7);
+  run(p, 1, { forward: 1, right: 1 }, EAST); // diagonal: keeps moving along the surface
+  expect(p.state.y).toBeLessThan(-0.1);
+});
+
+test("is never inside a sculpture after a click-to-walk through it", () => {
+  const p = new Puppet(cfg, 0, 0, 0);
+  p.blockers = { footprints: [wall], margin: 0.2 };
+  p.walkTo(2.5, 0);
+  run(p, 8, none, EAST);
+  expect(p.state.x).toBeLessThanOrEqual(0.8 + 1e-6);
+});

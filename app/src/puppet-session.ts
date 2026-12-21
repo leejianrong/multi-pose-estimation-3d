@@ -4,6 +4,7 @@
  * a recorded performance both run it, so the same inputs give the same frames.
  */
 import type { LimbName, ManualGoals } from "./limb-goals";
+import type { Pt } from "./proximity";
 import { Puppet, type PuppetInput, type PuppetState } from "./puppet";
 import type { ActiveAction, PuppetCmd, PuppetFrame } from "./puppet-bus";
 import type { RoomConfig } from "./types";
@@ -29,6 +30,11 @@ export class PuppetSession {
     start: [number, number, number] = [0, 0, Math.PI / 2],
   ) {
     this.puppet = new Puppet(cfg.avatar.puppet, start[0], start[1], start[2]);
+  }
+
+  /** The sculptures the figure cannot walk into; set on every session so a replay keeps the same path. */
+  setObjects(footprints: Pt[][]): void {
+    this.puppet.blockers = { footprints, margin: this.cfg.collision.object_margin_m };
   }
 
   /** Commands that would put a fresh session in the same hand-set pose (for the start of a recording). */

@@ -7,9 +7,10 @@ import type { RoomConfig } from "./types";
 
 const cfg = {
   size: [8, 6, 3],
+  collision: { person_gap_m: 0.4, object_margin_m: 0.2, wall_margin_m: 0.5 },
   avatar: {
     puppet: { speed_mps: 1.2, turn_rate_rad_s: 8, arrive_m: 0.08, wall_margin_m: 0.3, blend_s: 0.25, clips: {}, actions: {} },
-    tour: { stops: 3, stand_distance_m: 0.2, dwell_s: [3, 6], actions: ["wave", "arms_up", "dance"], tail_s: 1 },
+    tour: { stops: 3, stand_distance_m: 0.21, dwell_s: [3, 6], actions: ["wave", "arms_up", "dance"], tail_s: 1 },
   },
 } as unknown as RoomConfig;
 const FPS = 10;
@@ -67,7 +68,7 @@ test("at each stop the figure stands the set distance from the object and faces 
   for (const f of acting) {
     const p: Pt = [f.state.x, f.state.y];
     const nearest = objects.map((o) => ({ o, d: distanceToPolygon(p, o.footprint) })).sort((a, b) => a.d - b.d)[0];
-    expect(Math.abs(nearest.d - 0.2)).toBeLessThan(0.1);
+    expect(Math.abs(nearest.d - 0.21)).toBeLessThan(0.1);
     // heading points at the object: the point 0.5 m ahead is closer to it than where it stands
     const ahead: Pt = [p[0] + Math.cos(f.state.heading) * 0.5, p[1] + Math.sin(f.state.heading) * 0.5];
     expect(distanceToPolygon(ahead, nearest.o.footprint)).toBeLessThan(nearest.d);

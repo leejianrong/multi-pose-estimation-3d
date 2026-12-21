@@ -56,6 +56,7 @@ export class PuppetDriver {
   /** The objects a tour visits (their floor footprints). */
   setObjects(objects: TourObject[]): void {
     this.tourObjects = objects;
+    this.session.setObjects(objects.map((o) => o.footprint));
   }
 
   get enabled(): boolean {
@@ -82,6 +83,7 @@ export class PuppetDriver {
     } else if (c.type === "replay") {
       this.stopRecording();
       this.session = new PuppetSession(this.sim, this.cfg, this.fps, c.performance.start);
+      this.session.setObjects(this.tourObjects.map((o) => o.footprint));
       this.player = new PerformancePlayer(c.performance, this.session);
       this.playFrame = 0;
       setPuppetOn(true);

@@ -138,7 +138,7 @@
     },
     "tour": {
       "stops": 3,
-      "stand_distance_m": 0.2,
+      "stand_distance_m": 0.21,
       "dwell_s": [
         3.0,
         6.0
@@ -160,6 +160,11 @@
       "cam2": 9003
     },
     "fusion": 9100
+  },
+  "collision": {
+    "person_gap_m": 0.4,
+    "object_margin_m": 0.2,
+    "wall_margin_m": 0.5
   },
   "lighting": {
     "hdri": "assets/hdri/photo_studio_01_1k.hdr",

@@ -68,6 +68,7 @@ export function planTour(o: TourOptions): Performance {
   const rand = rng(o.seed);
   const stops = o.stops ?? tour.stops;
   const session = new PuppetSession({ ...NO_SIM, actionSeconds: o.actionSeconds }, cfg, fps, o.start);
+  session.setObjects(o.objects.map((x) => x.footprint));
   const events: PerformanceEvent[] = [{ frame: 0, azimuth: Math.PI / 2 }];
   const perf = (frames: number): Performance => ({ version: 1, fps, room: [cfg.size[0], cfg.size[1]], start: o.start, frames, events });
   if (o.objects.length === 0) return perf(Math.round((tour.tail_s + 1) * fps));
