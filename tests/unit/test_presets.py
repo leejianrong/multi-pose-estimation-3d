@@ -1,4 +1,4 @@
-"""The room presets on the entry screen (MP3D-70): they load, the cameras see the floor, cards match."""
+"""The room presets (MP3D-70): they load, the cameras see the floor, the cards match."""
 
 import json
 from pathlib import Path
