@@ -27,6 +27,7 @@ def build_setup(
     quality: str,
     go_live: Callable[[Layout], Awaitable[str | None]],
     reload_token: indah.Signal,
+    back: Callable[[], None] | None = None,
 ) -> indah.Component:
     """The setup page. `go_live(layout)` returns an error message, or None once live mode is up."""
     session = DesignSession(layout)
@@ -244,6 +245,7 @@ def build_setup(
                     indah.TextInput(name, label="Design name", on_submit=on_save),
                     indah.Button("Save design", on_click=on_save),
                     indah.Button("Go live", on_click=on_live),
+                    *([indah.Button("Back to start", on_click=back)] if back else []),
                     indah.Text(lambda: status.value),
                 ]
             ),
