@@ -1,0 +1,174 @@
+{
+  "version": 2,
+  "name": "atrium",
+  "room": {
+    "size": [
+      9.0,
+      9.0,
+      3.0
+    ]
+  },
+  "image": {
+    "width": 640,
+    "height": 480
+  },
+  "cameras": [
+    {
+      "id": "cam0",
+      "position": [
+        -4.1,
+        -4.1,
+        2.8
+      ],
+      "target": [
+        0.0,
+        0.0,
+        0.9
+      ],
+      "vfov_deg": 65.0,
+      "dist": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "id": "cam1",
+      "position": [
+        4.1,
+        -4.1,
+        2.8
+      ],
+      "target": [
+        0.0,
+        0.0,
+        0.9
+      ],
+      "vfov_deg": 65.0,
+      "dist": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "id": "cam2",
+      "position": [
+        0.0,
+        4.1,
+        2.8
+      ],
+      "target": [
+        0.0,
+        0.0,
+        0.9
+      ],
+      "vfov_deg": 65.0,
+      "dist": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ]
+    }
+  ],
+  "objects": [
+    {
+      "id": "obj0",
+      "seed": 11,
+      "position": [
+        1.84,
+        1.84
+      ],
+      "yaw_deg": 135.0,
+      "size": [
+        1.5,
+        0.9,
+        0.9
+      ],
+      "waves": 3,
+      "amplitude": 0.16,
+      "color": "#2f6f8f",
+      "material": "resin"
+    },
+    {
+      "id": "obj1",
+      "seed": 23,
+      "position": [
+        -1.84,
+        1.84
+      ],
+      "yaw_deg": 225.0,
+      "size": [
+        1.5,
+        0.9,
+        0.9
+      ],
+      "waves": 3,
+      "amplitude": 0.16,
+      "color": "#b0583a",
+      "material": "resin"
+    },
+    {
+      "id": "obj2",
+      "seed": 35,
+      "position": [
+        -1.84,
+        -1.84
+      ],
+      "yaw_deg": 315.0,
+      "size": [
+        1.5,
+        0.9,
+        0.9
+      ],
+      "waves": 3,
+      "amplitude": 0.16,
+      "color": "#4d8f5a",
+      "material": "resin"
+    },
+    {
+      "id": "obj3",
+      "seed": 47,
+      "position": [
+        1.84,
+        -1.84
+      ],
+      "yaw_deg": 405.0,
+      "size": [
+        1.5,
+        0.9,
+        0.9
+      ],
+      "waves": 3,
+      "amplitude": 0.16,
+      "color": "#c4a43a",
+      "material": "resin"
+    }
+  ],
+  "speakers": [
+    {
+      "id": "spk-left",
+      "position": [
+        -4.0,
+        4.2,
+        1.0
+      ],
+      "channel": "left"
+    },
+    {
+      "id": "spk-right",
+      "position": [
+        4.0,
+        4.2,
+        1.0
+      ],
+      "channel": "right"
+    }
+  ]
+}
