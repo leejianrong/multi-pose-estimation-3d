@@ -54,6 +54,7 @@ export default class RoomView extends HTMLElement {
     this.#camera.up.set(0, 0, 1);
     this.#camera.position.set(0, -8.5, 6);
     this.#camera.layers.enable(1); // dashboard-only overlays such as the room outline
+    this.#camera.layers.enable(2); // walls: drawn here, from inside only (Sim.dressForDisplay)
   }
 
   connectedCallback(): void {
@@ -178,7 +179,10 @@ export default class RoomView extends HTMLElement {
     this.#status.textContent = "loading avatar...";
     const url = (p: string) => `${this.#repoBase}/${p}`;
     const session = readSession(this.#session, location.search);
-    void sim.loadRoom(url).then(() => (this.#dirty = true));
+    void sim.loadRoom(url).then(() => {
+      sim.dressForDisplay(); // after the textures, which set the floor's roughness
+      this.#dirty = true;
+    });
     sim
       .load(url(cfg.avatar.path), url(cfg.avatar.animation_path), cfg.avatar.clip, session.people, session.seed, session.layout)
       .then(() => {
