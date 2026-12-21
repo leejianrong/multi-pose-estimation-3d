@@ -116,7 +116,7 @@ export default class Feeder extends HTMLElement {
     this.#caption.textContent = "simulation: loading avatar";
     await sim.loadRoom(url);
     const session = readSession(this.#session, location.search);
-    await sim.load(url(cfg.avatar.path), url(cfg.avatar.animation_path), cfg.avatar.clip, session.people, session.seed, session.layout);
+    await sim.load(url(cfg.avatar.path), url(cfg.avatar.animation_path), cfg.avatar.clip, session.people, session.seed, session.layout, session.characters, url(cfg.avatar.female_path));
 
     const puppet = new PuppetDriver(sim, cfg, this.#fps);
     puppet.setObjects(sculptures.map((o) => ({ id: o.spec.id, footprint: o.footprint })));

@@ -53,6 +53,7 @@
   ],
   "avatar": {
     "path": "assets/avatars/superhero_male/Superhero_Male_FullBody.gltf",
+    "female_path": "assets/avatars/superhero_female/Superhero_Female_FullBody.gltf",
     "animation_path": "assets/avatars/UAL1_Standard.glb",
     "clip": "Walk_Loop",
     "path_radius": 1.3,
