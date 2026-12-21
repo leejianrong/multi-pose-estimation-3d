@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { Reflector } from "three/examples/jsm/objects/Reflector.js";
 import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { contactShadow, footprintEllipse } from "./contact-shadow";
@@ -21,6 +22,9 @@ export class Sim {
   readonly figures: Figure[] = [];
   private footprints: Pt[][] = [];
   private floorMat: THREE.MeshStandardMaterial;
+  private floor: THREE.Mesh;
+  private dressing: THREE.Object3D[] = []; // walls and skirting, for dressForDisplay
+  private overlays: THREE.Object3D[] = []; // the grid and outline
   private wallMat: THREE.MeshStandardMaterial;
   private wallSize: [number, number, number];
 
@@ -31,12 +35,14 @@ export class Sim {
       new THREE.PlaneGeometry(W, D),
       new THREE.MeshStandardMaterial({ color: 0x9aa3ad, roughness: 0.9 }),
     );
+    this.floor = floor;
     this.floorMat = floor.material as THREE.MeshStandardMaterial;
     this.scene.add(floor);
     const grid = new THREE.GridHelper(Math.max(W, D), Math.max(W, D), 0x667, 0x889);
     grid.rotation.x = Math.PI / 2;
     grid.position.z = 0.002;
     grid.layers.set(1); // dashboard only: a painted grid would be in every camera image
+    this.overlays.push(grid);
     this.scene.add(grid);
     const wallMat = new THREE.MeshStandardMaterial({ color: 0xe8e4dc, roughness: 1, side: THREE.DoubleSide });
     this.wallMat = wallMat;
@@ -53,8 +59,12 @@ export class Sim {
       wall.rotation.x = Math.PI / 2;
       wall.rotation.y = rotZ;
       wall.position.set(pos[0], pos[1], pos[2]);
+      // turn every wall to face into the room (dressForDisplay draws only that side); a half turn keeps the plane where it is
+      const facing = new THREE.Vector3(0, 0, 1).applyEuler(wall.rotation);
+      if (facing.x * -pos[0] + facing.y * -pos[1] < 0) wall.rotation.y += Math.PI;
       wall.layers.set(2); // seen by the sensor cameras only, so the dashboard can look inside
       wall.receiveShadow = true;
+      this.dressing.push(wall);
       this.scene.add(wall);
       const board = new THREE.Mesh(new THREE.BoxGeometry(w, bb.thickness_m, bb.height_m), boardMat);
       board.rotation.z = rotZ;
@@ -62,6 +72,7 @@ export class Sim {
       board.position.set(pos[0] + inward.x, pos[1] + inward.y, bb.height_m / 2);
       board.layers.set(2);
       board.receiveShadow = true;
+      this.dressing.push(board);
       this.scene.add(board);
     }
     const light = cfg.lighting;
@@ -91,7 +102,52 @@ export class Sim {
     );
     box.position.z = H / 2;
     box.layers.set(1); // dashboard only
+    this.overlays.push(box);
     this.scene.add(box);
+  }
+
+  /**
+   * Make this sim look like a room for people to watch (MP3D-73): walls and skirting drawn, but each wall
+   * only from inside, so the near ones vanish when you look in from outside; a glossy floor that mirrors
+   * the figures; a quiet grid and no wire outline. Only for the room view: camera images come from
+   * another Sim that never calls this, so the sensor cameras see what they always saw.
+   */
+  dressForDisplay(): void {
+    for (const o of this.dressing) o.layers.enable(0);
+    this.wallMat.side = THREE.FrontSide;
+    this.wallMat.needsUpdate = true;
+    this.scene.background = new THREE.Color(0x1c2028);
+    this.floorMat.roughness = 0.55;
+    if (!this.level.environment) return; // draft level: no mirror, it costs a second render of the room
+    const [W, D] = this.wallSize;
+    // the type declarations leave out the static shader that the module itself defines
+    const base = (Reflector as unknown as { ReflectorShader: { fragmentShader: string } }).ReflectorShader;
+    const mirror = new Reflector(new THREE.PlaneGeometry(W, D), {
+      color: 0x888888,
+      textureWidth: 1024,
+      textureHeight: 1024,
+      clipBias: 0.003,
+      shader: {
+        ...base,
+        fragmentShader: base.fragmentShader.replace(
+          "gl_FragColor = vec4( blendOverlay( base.rgb, color ), 1.0 );",
+          "gl_FragColor = vec4( base.rgb * 0.9, 0.32 );",
+        ),
+      },
+    });
+    (mirror.material as THREE.ShaderMaterial).transparent = true;
+    (mirror.material as THREE.ShaderMaterial).depthWrite = false;
+    mirror.position.z = 0.004;
+    this.scene.add(mirror);
+    for (const o of this.overlays) {
+      if (o.type === "LineSegments") {
+        o.visible = false;
+        continue;
+      }
+      const m = (o as THREE.GridHelper).material as THREE.Material;
+      m.transparent = true;
+      m.opacity = 0.18;
+    }
   }
 
   /** Put a sculpture in the room with its floor shadow. */

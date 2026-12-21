@@ -41,3 +41,9 @@ Cost per frame of three camera images (software GL, 20 s scenario, 2026-12-09): 
 ## Regression gate (MP3D-30)
 
 `config/regression_baseline.json` stores the median MPJPE and person-frame ratio per render level. `run_scenario.py` and `run_recorded.py` add two checks, `mpjpe_vs_baseline` (fails if error rises more than 10 mm) and `person_ratio_vs_baseline` (fails if the person ratio drops more than 6 points), so a lighting or material change that breaks detection fails the run instead of passing under the loose 80 mm target. It applies to the baseline lighting only; the conditions in `docs/lighting-sweep.md` are meant to be worse. The ratio is loose on purpose: live draft runs lose frames to timing (measured 91% to 98%), not detection. The logic is unit-tested in `tests/unit/test_scenario_checks.py`, including a report that is 10.4 mm worse and one that loses 10% of frames. When a change moves the baseline on purpose, update the file in the same PR.
+
+## The room view (MP3D-73)
+
+The dashboard room view draws what the cameras only ever saw: walls and skirting, a glossy wood floor that mirrors the people and sculptures (a planar reflection, not on the draft level) and a dark surround. Each wall is drawn from inside only, so the walls nearest you vanish as you orbit and you can always look in. The wire outline is hidden and the grid is faint.
+
+This is `Sim.dressForDisplay()`, called only by `<posesim-room>` on its own display-only `Sim`. The `Sim` that renders the camera images never calls it, so the sensor cameras get the same lit, matt-floored room as before. One side effect of turning every wall to face inward: the wall texture on two of the four walls is now the right way round in camera images (it was mirrored, being seen from behind).
