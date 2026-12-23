@@ -6,5 +6,7 @@ export default defineConfig({
     lib: { entry: `src/${process.env.MODULE ?? "room"}-element.ts`, formats: ["es"], fileName: () => `${process.env.MODULE ?? "room"}.js` },
     outDir: `dist-${process.env.MODULE ?? "room"}`,
     emptyOutDir: true,
+    // indah refuses a module over 1 MB, and the live page bundles three.js and Tone.js; lib mode skips minifying es output
+    rolldownOptions: { output: { minify: true } },
   },
 });

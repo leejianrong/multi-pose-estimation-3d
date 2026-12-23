@@ -94,7 +94,7 @@ Checked on real audio in `tests/integration/test_audio_graph.py` (offline Tone.j
 
 ## Gesture timeline (MP3D-52)
 
-`<posesim-timeline>` (in the dashboard's simulation card, next to the puppet controls) shows what the figure was doing against what the detectors said, live:
+`<posesim-timeline>` (in the live dashboard's "Show details" panel) shows what the figure was doing against what the detectors said, live:
 
 ![Timeline: crouch, wave and arms up detected; a punch and a jump missed; a sit detected that never happened](img/gesture-timeline.png)
 

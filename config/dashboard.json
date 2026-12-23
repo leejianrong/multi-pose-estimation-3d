@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "fps_target": 10,
+  "mpjpe_target_mm": 80,
+  "touch_m": 0.3,
+  "close_m": 1.0,
+  "near_m": 2.0,
+  "gesture_badge_s": 2.0,
+  "fps_window_frames": 30,
+  "mpjpe_window_frames": 100
+}

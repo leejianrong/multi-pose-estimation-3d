@@ -4,7 +4,7 @@ In live mode you can take over the figure instead of watching the scripted circl
 
 ## Walking (MP3D-39)
 
-Tick **Control the figure** in the Simulation card (`<posesim-puppet>`). The scripted walk stops; untick to go back to it.
+Switch **Driving** on in the "Drive person 1" card of the live dashboard (`<posesim-live>`). The scripted walk stops; untick to go back to it.
 
 - **W A S D or the arrow keys** walk it relative to the room view: "forward" is away from the dashboard camera, so turning the view turns the keys. Keys are ignored while you type in a text box.
 - **Click the floor** in the room view to walk there (a drag still orbits the view). A blue ring marks the target; any key cancels it.
@@ -21,7 +21,7 @@ The picture is from the live demo after a click-to-walk: one person fused in 3D,
 | movement rules (camera-relative, turning, click-to-walk, room limits), no three.js | `app/src/puppet.ts`, tested in `puppet.test.ts` |
 | poses the avatar by blending clips, deterministic for a given sequence of states and `dt` | `Sim.updatePuppet` in `app/src/sim.ts` |
 | keys and commands, one step per simulated frame | `app/src/puppet-driver.ts`, called from the feeder before each capture |
-| controls panel | `app/src/puppet-element.ts` |
+| controls panel | `app/src/live-element.ts`, `app/src/limb-panel.ts` |
 | window events between the modules (they are separate bundles) | `app/src/puppet-bus.ts` |
 
 The feeder owns the figure; the room view receives each frame's state and moves its own copy of the avatar, so the dashboard shows it too.

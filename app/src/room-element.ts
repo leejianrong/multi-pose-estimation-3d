@@ -50,7 +50,9 @@ export default class RoomView extends HTMLElement {
     const root = this.attachShadow({ mode: "open" });
     this.#canvas.style.cssText = "width:100%;aspect-ratio:7/5;display:block;border-radius:8px;background:#d9dde3";
     this.#status.style.cssText = "font:12px ui-monospace,monospace;color:var(--muted,#666);min-height:1.2em";
-    root.append(this.#canvas, this.#status);
+    const fill = document.createElement("style");
+    fill.textContent = ":host([fill]){display:block;height:100%}:host([fill]) canvas{aspect-ratio:auto;height:100%;border-radius:0}:host([fill]) div{display:none}";
+    root.append(fill, this.#canvas, this.#status);
     this.#camera.up.set(0, 0, 1);
     this.#camera.position.set(0, -8.5, 6);
     this.#camera.layers.enable(1); // dashboard-only overlays such as the room outline
@@ -96,6 +98,29 @@ export default class RoomView extends HTMLElement {
     this.#canvas.removeEventListener("pointerup", this.#clickUp);
     this.#controls?.dispose();
     this.#renderer?.dispose();
+  }
+
+  #view: "orbit" | "top" = "orbit";
+  #saved?: { pos: THREE.Vector3; target: THREE.Vector3 };
+
+  /** "orbit" is the free view; "top" looks straight down on the whole room. */
+  set view(v: "orbit" | "top") {
+    if (v === this.#view || !this.#controls) return;
+    if (v === "top") {
+      this.#saved = { pos: this.#camera.position.clone(), target: this.#controls.target.clone() };
+      const [w, d] = this.#config?.size ?? [8, 6];
+      const half = Math.tan((this.#camera.fov * Math.PI) / 360);
+      const height = 1.1 * Math.max(d / 2 / half, w / 2 / (half * this.#camera.aspect));
+      this.#controls.target.set(0, 0, 0);
+      this.#camera.position.set(0, -0.01, height); // a hair off vertical keeps "up" defined
+    } else if (this.#saved) {
+      this.#camera.position.copy(this.#saved.pos);
+      this.#controls.target.copy(this.#saved.target);
+    }
+    this.#view = v;
+    this.#controls.update();
+    this.#dirty = true;
+    this.#publishAzimuth();
   }
 
   /** The world angle this view looks along, so the puppet's keys are relative to it. */
