@@ -9,6 +9,7 @@
  */
 import { chooseRoom, initialChoice, planOf, TRACK_COLORS, type Choice, type Plan, type RoomCard } from "./entry-model";
 import { MAX_PEOPLE, type Characters } from "./session";
+import { loadDark, saveDark, THEMES } from "./theme";
 
 const NS = "http://www.w3.org/2000/svg";
 const QUALITY_NOTES: Record<string, string> = {
@@ -17,11 +18,6 @@ const QUALITY_NOTES: Record<string, string> = {
   realistic: "Adds soft shadows. Slowest; best for testing detection.",
 };
 const CHARACTER_TITLES: Record<Characters, string> = { male: "Male", female: "Female", mix: "A mix" };
-const THEMES = {
-  light: "--ground:#e8ebf2;--panel:#ffffff;--ink:#161b33;--onink:#ffffff;--muted:#4a5175;--line:#cfd4e6;--chip:#eef0f8;--accent:#2b3fe0;--side:#161b33;",
-  dark: "--ground:#0e111b;--panel:#181d2e;--ink:#eceefb;--onink:#0e111b;--muted:#a3a9d0;--line:#323a5c;--chip:#262d47;--accent:#5468ff;--side:#202747;",
-};
-const THEME_KEY = "posesim-theme";
 
 const CSS = `
 :host{display:block;position:fixed;inset:0;overflow:auto;z-index:1000}
@@ -107,11 +103,7 @@ export default class Entry extends HTMLElement {
 
   constructor() {
     super();
-    try {
-      this.#dark = localStorage.getItem(THEME_KEY) === "dark";
-    } catch {
-      /* private mode: stay light */
-    }
+    this.#dark = loadDark();
     const style = el("style");
     style.textContent = CSS;
     this.attachShadow({ mode: "open" }).append(style, this.#root);
@@ -170,11 +162,7 @@ export default class Entry extends HTMLElement {
     toggle.setAttribute("aria-pressed", String(this.#dark));
     toggle.addEventListener("click", () => {
       this.#dark = !this.#dark;
-      try {
-        localStorage.setItem(THEME_KEY, this.#dark ? "dark" : "light");
-      } catch {
-        /* not remembered */
-      }
+      saveDark(this.#dark);
       this.#render();
     });
     hd.append(toggle);

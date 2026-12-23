@@ -27,7 +27,7 @@ The result is two pages: the sim page (room view, audio) and the indah page (pip
 
 ## Spike: the 3D room view inside indah (MP3D-21)
 
-`app/src/room-element.ts` is a `<posesim-room>` web component. It reuses `Sim`, so it draws the room, the sculptures, the animated avatar (driven by the sim time of each fused frame), orbit controls and one red skeleton per fused person. `npm run build:room` in `app/` bundles it, three.js included, into one file, `app/dist-room/room.js`, and `scripts/dashboard_indah.py` registers it through indah's `register_component(module=...)` seam. The Python side relays each fused skeleton to it as a prop.
+`app/src/room-element.ts` is a `<posesim-room>` web component. It reuses `Sim`, so it draws the room, the sculptures, the animated avatar (driven by the sim time of each fused frame), orbit controls and one red skeleton per fused person. `npm run build:room` (since replaced by the live module, `<posesim-live>`) bundled it, three.js included, into one file, `app/dist-room/room.js`, and `scripts/dashboard_indah.py` registers it through indah's `register_component(module=...)` seam. The Python side relays each fused skeleton to it as a prop.
 
 ![one-page demo](img/indah-dashboard-prototype.png)
 
