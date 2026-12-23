@@ -12,7 +12,7 @@ import dashboard from "../../config/dashboard.json";
 import type { GestureEvent } from "./action-sound";
 import Feeder from "./feeder-element";
 import { limbPanel } from "./limb-panel";
-import { colourName, describeNearest, GestureBadges, median, RateMeter } from "./live-model";
+import { assignTracks, colourName, describeNearest, GestureBadges, median, RateMeter } from "./live-model";
 import { type ObjectSpec, buildSculpture } from "./objects";
 import { distanceToPolygon, pelvisXY } from "./proximity";
 import { PERFORMANCE_EVENT, PUPPET_FRAME, sendCmd, setPuppetOn, type PuppetFrame } from "./puppet-bus";
@@ -173,11 +173,12 @@ export default class Live extends HTMLElement {
   #badges = new GestureBadges(dashboard.gesture_badge_s * 1000);
   #driving = false;
   #action: string | null = null;
-  #view: "orbit" | "top" = "orbit";
+  #view: "orbit" | "top" | "follow" = "orbit";
+  #assigned = new Map<number, number>(); // track id -> which sim figure it is
   #sound = false;
   #open = false;
   #pressed = new Set<string>();
-  #room?: HTMLElement & { view?: string; trackIds?: number[]; people?: unknown };
+  #room?: HTMLElement & { view?: string; trackIds?: number[]; people?: unknown; figurePositions?: () => { x: number; y: number }[] };
   #refresh = 0;
   #recording = false;
   #release: () => void = () => {};
@@ -320,7 +321,7 @@ export default class Live extends HTMLElement {
     chipsBox.style.cssText = "left:14px;top:14px";
     const views = el("div", "ov");
     views.style.cssText = "right:14px;top:14px";
-    for (const [id, label] of [["orbit", "Orbit"], ["top", "From above"]] as const) {
+    for (const [id, label] of [["orbit", "Orbit"], ["top", "From above"], ["follow", "Follow person 1"]] as const) {
       const b = button("view", label, () => {
         this.#view = id;
         (this.#room as unknown as { view: string }).view = id;
@@ -578,6 +579,20 @@ export default class Live extends HTMLElement {
     });
   }
 
+  /** The people the cameras see, named by the sim figure they are (person 1 is the one you drive). */
+  #labelled(): { person: Skeleton3D["people"][number]; label: string }[] {
+    const figures = this.#room?.figurePositions?.() ?? [];
+    const tracks = this.#people.flatMap((pp) => {
+      const at = pelvisXY(pp.joints);
+      return at ? [{ id: pp.track_id, x: at[0], y: at[1] }] : [];
+    });
+    this.#assigned = assignTracks(this.#assigned, tracks, figures, dashboard.track_match_reach_m);
+    const fig = (pp: Skeleton3D["people"][number]) => this.#assigned.get(pp.track_id);
+    return [...this.#people]
+      .sort((a, b) => (fig(a) ?? 99) - (fig(b) ?? 99) || a.track_id - b.track_id)
+      .map((person) => ({ person, label: fig(person) === undefined ? "Someone" : `Person ${fig(person)! + 1}` }));
+  }
+
   // ---- redraw on a timer, so a burst of messages costs one DOM update ---------------------------
 
   #refreshLive(): void {
@@ -593,12 +608,13 @@ export default class Live extends HTMLElement {
       conn.firstElementChild!.className = "dot" + (up === this.#feeds.length ? " ok" : "");
       conn.lastElementChild!.textContent = `${up} of ${this.#feeds.length} cameras connected`;
     }
+    const people = this.#labelled();
     const chips = q("people-chips");
     if (chips) {
       chips.replaceChildren(
-        ...this.#people.map((pp, i) => {
+        ...people.map(({ person, label }) => {
           const c = el("span", "pill");
-          c.append(Object.assign(el("i"), { style: `background:${trackColor(pp.track_id)}` }), `Person ${i + 1}`);
+          c.append(Object.assign(el("i"), { style: `background:${trackColor(person.track_id)}` }), label);
           return c;
         }),
       );
@@ -610,7 +626,7 @@ export default class Live extends HTMLElement {
     if (list) {
       const z = dashboard;
       list.replaceChildren(
-        ...this.#people.map((pp, i) => {
+        ...people.map(({ person: pp, label }) => {
           const li = el("li", "person");
           const pelvis = pelvisXY(pp.joints);
           let best = Infinity;
@@ -621,7 +637,7 @@ export default class Live extends HTMLElement {
               if (d < best) [best, which] = [d, o];
             }
           }
-          const name = el("b", "", `Person ${i + 1}`);
+          const name = el("b", "", label);
           name.style.cssText = "flex:none;width:76px";
           const near = el("span", "muted", describeNearest(best, which, z));
           near.style.cssText = "flex:1 1 0;min-width:0;font-size:14px";

@@ -78,3 +78,39 @@ export class GestureBadges {
     return this.held.get(person) ?? null;
   }
 }
+
+/**
+ * Which sim figure each fused track is, by position (track ids come and go, figures do not).
+ * A track keeps the figure it had while that figure is still within reach; the rest take the
+ * nearest figure no one else has. `reach` is in metres.
+ */
+export function assignTracks(
+  prev: Map<number, number>,
+  tracks: { id: number; x: number; y: number }[],
+  figures: { x: number; y: number }[],
+  reach: number,
+): Map<number, number> {
+  const out = new Map<number, number>();
+  const taken = new Set<number>();
+  const dist = (t: { x: number; y: number }, f: number) => Math.hypot(t.x - figures[f].x, t.y - figures[f].y);
+  for (const t of tracks) {
+    const f = prev.get(t.id);
+    if (f !== undefined && f < figures.length && !taken.has(f) && dist(t, f) <= reach) {
+      out.set(t.id, f);
+      taken.add(f);
+    }
+  }
+  const pairs: [number, number, number][] = [];
+  for (const t of tracks) {
+    if (out.has(t.id)) continue;
+    figures.forEach((_, f) => !taken.has(f) && pairs.push([dist(t, f), t.id, f]));
+  }
+  pairs.sort((a, b) => a[0] - b[0]);
+  for (const [d, id, f] of pairs) {
+    if (d > reach) break;
+    if (out.has(id) || taken.has(f)) continue;
+    out.set(id, f);
+    taken.add(f);
+  }
+  return out;
+}
