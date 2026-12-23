@@ -24,6 +24,8 @@ const BONES: [number, number][] = [
   [0, 1], [0, 2], [1, 3], [2, 4], [0, 5], [0, 6],
 ];
 type Joints = (number[] | null)[];
+const FOLLOW_BACK_M = 3.2; // where the follow camera starts: behind and above the figure
+const FOLLOW_UP_M = 1.8;
 
 export default class RoomView extends HTMLElement {
   #canvas = document.createElement("canvas");
@@ -80,6 +82,7 @@ export default class RoomView extends HTMLElement {
         this.#camera.updateProjectionMatrix();
         this.#dirty = true;
       }
+      this.#follow();
       this.#controls!.update();
       if (this.#sim && this.#dirty) {
         this.#dirty = false;
@@ -100,14 +103,21 @@ export default class RoomView extends HTMLElement {
     this.#renderer?.dispose();
   }
 
-  #view: "orbit" | "top" = "orbit";
+  #view: "orbit" | "top" | "follow" = "orbit";
   #saved?: { pos: THREE.Vector3; target: THREE.Vector3 };
 
   /** "orbit" is the free view; "top" looks straight down on the whole room. */
-  set view(v: "orbit" | "top") {
+  set view(v: "orbit" | "top" | "follow") {
     if (v === this.#view || !this.#controls) return;
-    if (v === "top") {
+    if (this.#view === "orbit" && v !== "orbit") {
       this.#saved = { pos: this.#camera.position.clone(), target: this.#controls.target.clone() };
+    }
+    if (v === "follow") {
+      const me = this.#sim?.figures[0]?.avatar.position;
+      const at = me ? new THREE.Vector3(me.x, me.y, 1) : new THREE.Vector3(0, 0, 1);
+      this.#controls.target.copy(at);
+      this.#camera.position.set(at.x, at.y - FOLLOW_BACK_M, at.z + FOLLOW_UP_M);
+    } else if (v === "top") {
       const [w, d] = this.#config?.size ?? [8, 6];
       const half = Math.tan((this.#camera.fov * Math.PI) / 360);
       const height = 1.1 * Math.max(d / 2 / half, w / 2 / (half * this.#camera.aspect));
@@ -121,6 +131,25 @@ export default class RoomView extends HTMLElement {
     this.#controls.update();
     this.#dirty = true;
     this.#publishAzimuth();
+  }
+
+  /** Where each figure stands (room frame, metres), in figure order; figure 0 is the one you drive. */
+  figurePositions(): { x: number; y: number }[] {
+    return (this.#sim?.figures ?? []).map((f) => ({ x: f.avatar.position.x, y: f.avatar.position.y }));
+  }
+
+  /** Follow mode: carry the camera along with person 1, keeping whatever angle the user orbited to. */
+  #follow(): void {
+    const me = this.#sim?.figures[0]?.avatar.position;
+    if (this.#view !== "follow" || !me || !this.#controls) return;
+    const dx = me.x - this.#controls.target.x;
+    const dy = me.y - this.#controls.target.y;
+    if (Math.abs(dx) + Math.abs(dy) < 1e-4) return;
+    this.#controls.target.x += dx;
+    this.#controls.target.y += dy;
+    this.#camera.position.x += dx;
+    this.#camera.position.y += dy;
+    this.#dirty = true;
   }
 
   /** The world angle this view looks along, so the puppet's keys are relative to it. */

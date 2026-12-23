@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { colourName, describeNearest, GestureBadges, median, RateMeter } from "./live-model";
+import { assignTracks, colourName, describeNearest, GestureBadges, median, RateMeter } from "./live-model";
 
 describe("RateMeter", () => {
   it("is the frames per second over the window", () => {
@@ -68,5 +68,32 @@ describe("GestureBadges", () => {
     const b = new GestureBadges(2000);
     b.on(ev(1, "wave", "start"), 0);
     expect(b.label(2, 10)).toBeNull();
+  });
+});
+
+describe("assignTracks", () => {
+  const figs = [
+    { x: 0, y: 0 },
+    { x: 3, y: 0 },
+    { x: 0, y: 3 },
+  ];
+  it("gives each track the nearest figure, within reach", () => {
+    const m = assignTracks(new Map(), [{ id: 7, x: 3.2, y: 0.1 }, { id: 9, x: 0.1, y: 0 }], figs, 1);
+    expect(m.get(7)).toBe(1);
+    expect(m.get(9)).toBe(0);
+  });
+  it("never gives one figure to two tracks", () => {
+    const m = assignTracks(new Map(), [{ id: 1, x: 0.2, y: 0 }, { id: 2, x: 0.3, y: 0 }], figs, 1);
+    expect(new Set(m.values()).size).toBe(m.size);
+    expect(m.size).toBe(1);
+  });
+  it("leaves a track with no figure close enough unmatched", () => {
+    expect(assignTracks(new Map(), [{ id: 1, x: 8, y: 8 }], figs, 1).size).toBe(0);
+  });
+  it("keeps a track on its figure while another one passes closer", () => {
+    const prev = new Map([[5, 0]]);
+    const m = assignTracks(prev, [{ id: 5, x: 0.9, y: 0 }, { id: 6, x: 0.3, y: 0 }], figs, 1);
+    expect(m.get(5)).toBe(0);
+    expect(m.get(6)).toBeUndefined();
   });
 });

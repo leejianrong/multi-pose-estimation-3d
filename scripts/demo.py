@@ -10,26 +10,27 @@ from __future__ import annotations
 
 import contextlib
 import os
+import re
 import signal
-import socket
 import subprocess
 import sys
 import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-DASH_PORT = 8000  # indah binds the first free port from here
 
 
-def wait_port(port: int, timeout: float) -> None:
+def wait_for_url(log: Path, timeout: float) -> str:
+    """The address indah printed: it takes the first free port from 8000, not always 8000."""
     end = time.time() + timeout
     while time.time() < end:
-        with socket.socket() as s:
-            s.settimeout(0.5)
-            if s.connect_ex(("127.0.0.1", port)) == 0:
-                return
+        found = re.search(
+            r"indah is running at (http://\S+)", log.read_text() if log.exists() else ""
+        )
+        if found:
+            return found.group(1)
         time.sleep(0.5)
-    raise TimeoutError(f"port {port} did not open in {timeout:.0f}s")
+    raise TimeoutError(f"indah did not start within {timeout:.0f}s; see {log}")
 
 
 def main() -> int:
@@ -53,11 +54,9 @@ def main() -> int:
     try:
         # the app starts the camera nodes and fusion itself, and restarts them on a new design
         spawn(["uv", "run", "--with", "indah", "python", "scripts/dashboard_indah.py"], "indah")
-        print("Starting (the first run downloads the pose models)...", flush=True)
-        wait_port(DASH_PORT, 420)  # the app opens its port once the nodes and fusion are ready
-        print(
-            f"\nReady: open http://localhost:{DASH_PORT}/ in Chrome, click for sound.", flush=True
-        )
+        print("Starting...", flush=True)
+        url = wait_for_url(log_dir / "indah.log", 420)
+        print(f"\nReady: open {url} in Chrome.", flush=True)
         print("Ctrl-C to stop.\n", flush=True)
         while all(p.poll() is None for p in procs):
             time.sleep(1)
