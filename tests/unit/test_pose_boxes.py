@@ -1,9 +1,12 @@
 """Box bookkeeping of the pose estimator (MP3D-61): a person the detector stops finding is kept
 while the pose model still sees them, because YOLOX-tiny returns nothing for a crouched person."""
 
-from posesim.pose import TrackedBox, merge_boxes
+import numpy as np
+
+from posesim.pose import TrackedBox, duplicates, merge_boxes
 
 CFG = {"match_iou": 0.3, "keep_score": 0.45, "keep_rounds": 3}
+PD = {"min_joint_conf": 0.3, "duplicate_min_joints": 5, "duplicate_dist": 0.06}
 A = [100.0, 100.0, 200.0, 300.0]
 A_MOVED = [110.0, 100.0, 210.0, 300.0]
 B = [400.0, 100.0, 500.0, 300.0]
@@ -61,3 +64,26 @@ def test_a_missed_box_whose_centre_is_inside_another_kept_box_is_dropped_too():
     small = TrackedBox([120.0, 220.0, 190.0, 330.0], 0.8, 0)
     out = merge_boxes([], [big, small], CFG)
     assert [t.box for t in out] == [big.box]
+
+
+def _body(x: float, y: float, h: float = 200.0, conf: float = 0.9) -> np.ndarray:
+    """A 17-joint stand-in for a person: joints spread down a column h pixels tall."""
+    return np.array([[x, y + h * k / 16, conf] for k in range(17)])
+
+
+def test_two_poses_on_the_same_person_keep_only_the_higher_scoring_one():
+    """MP3D-77: after an occlusion two boxes can settle on one person, and the second
+    skeleton fuses into a ghost person."""
+    assert duplicates([_body(300, 100), _body(302, 101), _body(600, 100)], [0.7, 0.8, 0.6], PD) == {
+        0
+    }
+
+
+def test_a_partial_pose_on_the_same_person_is_a_duplicate_too():
+    fragment = _body(301, 100)
+    fragment[8:, 2] = 0.1  # only the top half is visible
+    assert duplicates([_body(300, 100), fragment], [0.8, 0.4], PD) == {1}
+
+
+def test_neighbours_who_overlap_in_the_image_are_both_kept():
+    assert duplicates([_body(300, 100), _body(340, 100)], [0.8, 0.7], PD) == set()

@@ -1,5 +1,8 @@
 {
   "match_iou": 0.3,
   "keep_score": 0.45,
-  "keep_rounds": 10
+  "keep_rounds": 10,
+  "min_joint_conf": 0.3,
+  "duplicate_min_joints": 5,
+  "duplicate_dist": 0.06
 }
