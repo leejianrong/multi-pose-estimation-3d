@@ -106,6 +106,34 @@ def _contains(outer: list[float], inner: list[float]) -> bool:
     return outer[0] <= cx <= outer[2] and outer[1] <= cy <= outer[3]
 
 
+def duplicates(poses: list[np.ndarray], scores: list[float], cfg: dict[str, float]) -> set[int]:
+    """Indices of poses that sit on a person a higher-scoring pose already covers.
+
+    `poses` are (17, 3) arrays of x, y, confidence. Two poses are one person when their joints,
+    over the `min_joint_conf` ones both are sure of (at least `duplicate_min_joints`), are on
+    average within `duplicate_dist` of the taller pose's height of each other.
+    """
+    order = sorted(range(len(poses)), key=lambda i: -scores[i])
+    kept: list[int] = []
+    for i in order:
+        if any(_same_person(poses[i], poses[k], cfg) for k in kept):
+            continue
+        kept.append(i)
+    return set(range(len(poses))) - set(kept)
+
+
+def _same_person(a: np.ndarray, b: np.ndarray, cfg: dict[str, float]) -> bool:
+    both = (a[:, 2] >= cfg["min_joint_conf"]) & (b[:, 2] >= cfg["min_joint_conf"])
+    if both.sum() < cfg["duplicate_min_joints"]:
+        return False
+    height = max(
+        np.ptp(a[a[:, 2] >= cfg["min_joint_conf"], 1]),
+        np.ptp(b[b[:, 2] >= cfg["min_joint_conf"], 1]),
+    )
+    gap = np.linalg.norm(a[both, :2] - b[both, :2], axis=1).mean()
+    return bool(height > 0 and gap / height <= cfg["duplicate_dist"])
+
+
 def merge_boxes(
     detected: list[list[float]], tracked: list[TrackedBox], cfg: dict[str, float]
 ) -> list[TrackedBox]:
@@ -195,7 +223,16 @@ class RtmPoseEstimator:
         kps, scs = self.pose(image, bboxes=[b.box for b in self._boxes])
         t["pose_ms"] = (time.perf_counter() - t1) * 1000
         people, next_boxes = [], []
-        for tb, kp, sc in zip(self._boxes, kps, scs, strict=True):
+        # two boxes can settle on one person after an occlusion: keep the better, or fusion
+        # triangulates the second into a ghost person (MP3D-77)
+        dup = duplicates(
+            [np.hstack([kp, sc[:, None]]) for kp, sc in zip(kps, scs, strict=True)],
+            [float(np.mean(sc)) for sc in scs],
+            self._box_cfg,
+        )
+        for n, (tb, kp, sc) in enumerate(zip(self._boxes, kps, scs, strict=True)):
+            if n in dup:
+                continue
             people.append(
                 Person2D(
                     bbox=tb.box,
