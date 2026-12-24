@@ -116,7 +116,7 @@ What is left needs more than software: a fourth camera or a different layout for
 
 The ghost "Someone" track on the dashboard had one cause: after an occlusion the camera node sometimes returned two skeletons for the same person (joints a fraction of a percent of body height apart), and fusion triangulated the second one into an extra person. `duplicates()` in `python/posesim/pose.py` now drops the lower-scoring pose when its confident joints sit within `duplicate_dist` (6%) of body height of a better one (`config/pose.json`). Over about 2300 same-camera pairs from replays, duplicates fell under 0.05 and real neighbours stood at 0.15 or more.
 
-Three crossing walkers, realistic draft-free replays of fresh renders (`run_crossing.py --people 3`, seeds 1 and 2), re-fused with `refuse.py`:
+Three crossing walkers, fresh renders replayed (`run_crossing.py --people 3`, seeds 1 and 2), re-fused with `refuse.py`:
 
 | setting | seed 1 | seed 2 |
 | --- | --- | --- |
