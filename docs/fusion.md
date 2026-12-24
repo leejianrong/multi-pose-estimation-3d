@@ -111,3 +111,19 @@ Findings from profiling the saved five-person run; they correct two things above
 - **Tracker settings behave differently once frames are not dropped.** On the 3 FPS replay, a coast of 1.0 s cut ID switches from 30 to 11 and left the error at 43 mm, for 26 more false positives (82 to 108); 1.5 s with a 0.9 m gate and 2 s with a 1 m gate gave 10 to 11. The replay itself varies a lot (64 and 56 switches on two replays of identical frames at 3 FPS), so I did not change `config/fusion.json` on one scenario: a longer coast also lets ghosts drive the sound.
 
 What is left needs more than software: a fourth camera or a different layout for this room (hardware, not tried), and a measurement of node capacity with the nodes on separate cores (the real set-up). The card moves back to todo with these notes.
+
+### Third look: duplicate skeletons were inflating the numbers (MP3D-77, MP3D-62)
+
+The ghost "Someone" track on the dashboard had one cause: after an occlusion the camera node sometimes returned two skeletons for the same person (joints a fraction of a percent of body height apart), and fusion triangulated the second one into an extra person. `duplicates()` in `python/posesim/pose.py` now drops the lower-scoring pose when its confident joints sit within `duplicate_dist` (6%) of body height of a better one (`config/pose.json`). Over about 2300 same-camera pairs from replays, duplicates fell under 0.05 and real neighbours stood at 0.15 or more.
+
+Three crossing walkers, fresh renders replayed (`run_crossing.py --people 3`, seeds 1 and 2), re-fused with `refuse.py`:
+
+| setting | seed 1 | seed 2 |
+| --- | --- | --- |
+| as shipped (coast 0.5 s, gate 0.6 m) | 54 mm, 5 sw, 84 miss, 29 fp | 54 mm, 2 sw, 60 miss, 42 fp |
+| coast 1.0 s, gate 0.8 m | 55 mm, 3 sw, 76 miss, 45 fp | 54 mm, 2 sw, 55 miss, 50 fp |
+| coast 1.5 s, gate 0.9 m | 55 mm, 2 sw, 76 miss, 57 fp | 54 mm, 2 sw, 54 miss, 59 fp |
+
+- Switches at three people are now 2 to 5, against 5 to 26 before. The median error stays at 54 to 55 mm with a longer coast; before the fix it rose to 120 to 144 mm.
+- A longer coast helps one seed and not the other, and adds 15 to 30 coasted ghosts that still drive zones and sound. `config/fusion.json` is unchanged.
+- Not done: five people, and node capacity with nodes on separate cores. Both still need more than software (a fourth camera or layout; separate hardware), so MP3D-62 stays open for those.
