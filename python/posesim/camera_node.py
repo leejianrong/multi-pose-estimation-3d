@@ -93,32 +93,46 @@ async def preview_loop(node: CameraNode, fps: float) -> None:
                 node.previewers.discard(ws)
 
 
+async def _hold_open(ws: ServerConnection, viewers: set[ServerConnection]) -> None:
+    """Keep `ws` in `viewers` until it closes."""
+    viewers.add(ws)
+    try:
+        await ws.wait_closed()
+    finally:
+        viewers.discard(ws)
+
+
+async def _accept_frames(node: CameraNode, source: SimSource, ws: ServerConnection) -> None:
+    async for data in ws:
+        if not isinstance(data, bytes):
+            continue
+        try:
+            source.push(data)
+            header, jpeg = unpack_frame(data)
+            node.remember(int(header["frame_id"]), jpeg)
+        except ValueError as e:
+            log.warning("bad frame dropped: %s", e)
+
+
+async def _cancel_all(tasks: list[asyncio.Task]) -> None:
+    for task in tasks:
+        task.cancel()
+    for task in tasks:
+        with contextlib.suppress(asyncio.CancelledError):
+            await task
+
+
 async def serve_node(
     node: CameraNode, source: SimSource, host: str, port: int, preview_fps: float = 2.0
 ) -> None:
     async def handler(ws: ServerConnection) -> None:
         path = ws.request.path if ws.request else ""
         if path.endswith("/poses"):
-            node.subscribers.add(ws)
-            try:
-                await ws.wait_closed()
-            finally:
-                node.subscribers.discard(ws)
+            await _hold_open(ws, node.subscribers)
         elif path.endswith("/preview"):
-            node.previewers.add(ws)
-            try:
-                await ws.wait_closed()
-            finally:
-                node.previewers.discard(ws)
+            await _hold_open(ws, node.previewers)
         elif path.endswith("/frames"):
-            async for data in ws:
-                if isinstance(data, bytes):
-                    try:
-                        source.push(data)
-                        header, jpeg = unpack_frame(data)
-                        node.remember(int(header["frame_id"]), jpeg)
-                    except ValueError as e:
-                        log.warning("bad frame dropped: %s", e)
+            await _accept_frames(node, source, ws)
         elif path.endswith("/status"):
             await ws.send(json.dumps({"camera_id": node.camera_id, "fps": node.fps}))
         else:
@@ -135,11 +149,7 @@ async def serve_node(
         try:
             await asyncio.Future()
         finally:
-            for task in tasks:
-                task.cancel()
-            for task in tasks:
-                with contextlib.suppress(asyncio.CancelledError):
-                    await task
+            await _cancel_all(tasks)
 
 
 def main() -> None:

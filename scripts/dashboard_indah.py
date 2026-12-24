@@ -135,9 +135,7 @@ class App:
 APP = App()
 
 
-def build(ctx: indah.Context) -> indah.Session:
-    reload_token = indah.Signal(0)
-
+def _reloader(ctx: indah.Context, reload_token: indah.Signal) -> Callable[[], None]:
     def bump() -> None:
         """Make this tab load the page for the new mode.
 
@@ -152,18 +150,59 @@ def build(ctx: indah.Context) -> indah.Session:
 
         ctx.spawn(drop())
 
+    return bump
+
+
+def _live_session(reload_token: indah.Signal, bump: Callable[[], None]) -> indah.Session:
+    def stop(_detail=None) -> None:  # indah passes the event detail
+        APP.go_entry()
+        bump()
+
+    def edit(_detail=None) -> None:
+        APP.go_entry()
+        APP.mode = "setup"  # the editor opens on the design that was running
+        bump()
+
+    return indah.Session(build_live(APP.context, reload_token, stop, edit))
+
+
+def _entry_session(
+    reload_token: indah.Signal, bump: Callable[[], None], go_live: Callable
+) -> indah.Session:
+    async def go_with_choice(layout: Layout, session: dict, quality: str) -> str | None:
+        global QUALITY
+        SESSION.update(session)
+        QUALITY = quality
+        return await go_live(layout)
+
+    def open_editor(_detail=None) -> None:
+        APP.mode = "setup"
+        bump()
+
+    return indah.Session(
+        build_entry(QUALITY or RENDER["default"], go_with_choice, open_editor, reload_token)
+    )
+
+
+def _setup_session(
+    reload_token: indah.Signal, bump: Callable[[], None], go_live: Callable
+) -> indah.Session:
+    def back_to_entry() -> None:
+        APP.mode = "entry"
+        bump()
+
+    return indah.Session(
+        build_setup(
+            APP.layout, BASE_ROOM, RENDER, QUALITY or "normal", go_live, reload_token, back_to_entry
+        )
+    )
+
+
+def build(ctx: indah.Context) -> indah.Session:
+    reload_token = indah.Signal(0)
+    bump = _reloader(ctx, reload_token)
     if APP.mode == "live" and APP.context is not None:
-
-        def stop(_detail=None) -> None:  # indah passes the event detail
-            APP.go_entry()
-            bump()
-
-        def edit(_detail=None) -> None:
-            APP.go_entry()
-            APP.mode = "setup"  # the editor opens on the design that was running
-            bump()
-
-        return indah.Session(build_live(APP.context, reload_token, stop, edit))
+        return _live_session(reload_token, bump)
 
     async def go_live(layout: Layout) -> str | None:
         try:
@@ -174,30 +213,8 @@ def build(ctx: indah.Context) -> indah.Session:
         return None
 
     if APP.mode == "entry":
-
-        async def go_with_choice(layout: Layout, session: dict, quality: str) -> str | None:
-            global QUALITY
-            SESSION.update(session)
-            QUALITY = quality
-            return await go_live(layout)
-
-        def open_editor(_detail=None) -> None:
-            APP.mode = "setup"
-            bump()
-
-        return indah.Session(
-            build_entry(QUALITY or RENDER["default"], go_with_choice, open_editor, reload_token)
-        )
-
-    def back_to_entry() -> None:
-        APP.mode = "entry"
-        bump()
-
-    return indah.Session(
-        build_setup(
-            APP.layout, BASE_ROOM, RENDER, QUALITY or "normal", go_live, reload_token, back_to_entry
-        )
-    )
+        return _entry_session(reload_token, bump, go_live)
+    return _setup_session(reload_token, bump, go_live)
 
 
 # The sim and sound modules talk to the nodes and fusion from the browser, so the CSP must allow
