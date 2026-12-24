@@ -15,6 +15,7 @@ import time
 from pathlib import Path
 
 from posesim.labels import windows, write_jsonl
+from posesim.procs import camera_node_command, terminate_all
 from posesim.scenario_checks import baseline_for, evaluate, node_capacity_fps, regression_checks
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -43,7 +44,19 @@ def wait_port(port: int, timeout: float) -> None:
     raise TimeoutError(f"port {port} did not open")
 
 
-def main() -> int:
+def scenario_url(args: argparse.Namespace, vite_port: int) -> str:
+    return (
+        f"http://127.0.0.1:{vite_port}/?scenario=v1&duration={args.duration}&fps={args.fps}"
+        + (f"&quality={args.quality}" if args.quality else "")
+        + (f"&performance={args.performance}" if args.performance else "")
+        + (f"&tour={args.tour}" if args.tour is not None else "")
+        + (f"&stops={args.stops}" if args.stops else "")
+        + (f"&people={args.people}&seed={args.seed}" if args.people > 1 else "")
+        + (f"&characters={args.characters}" if args.characters else "")
+    )
+
+
+def parse_args() -> argparse.Namespace:
     ap = argparse.ArgumentParser()
     ap.add_argument("--duration", type=float, default=20, help="sim seconds")
     ap.add_argument("--fps", type=float, default=10)
@@ -77,7 +90,11 @@ def main() -> int:
         help="who walks: default is male for one person, a mix for several",
     )
     ap.add_argument("--dump-frames", action="store_true", help="keep received JPEGs in the run dir")
-    args = ap.parse_args()
+    return ap.parse_args()
+
+
+def main() -> int:
+    args = parse_args()
 
     room = json.loads((ROOT / "config" / "room.json").read_text())
     nodes = room["services"]["nodes"]
@@ -92,26 +109,15 @@ def main() -> int:
 
     def spawn(cmd: list[str], name: str, cwd: Path = ROOT) -> None:
         log = open(run_dir / f"{name}.log", "w")  # noqa: SIM115
-        procs.append(subprocess.Popen(cmd, cwd=cwd, env=env, stdout=log, stderr=subprocess.STDOUT))
+        procs.append(
+            subprocess.Popen(
+                cmd, cwd=cwd, env=env, stdout=log, stderr=subprocess.STDOUT, start_new_session=True
+            )
+        )
 
     try:
         for cam, port in nodes.items():
-            spawn(
-                [
-                    "uv",
-                    "run",
-                    "camera-node",
-                    "--camera",
-                    cam,
-                    "--calibration",
-                    f"calibration/{cam}.json",
-                    "--port",
-                    str(port),
-                    "--det-interval",
-                    str(args.det_interval),
-                ],
-                cam,
-            )
+            spawn(camera_node_command(cam, port, args.det_interval), cam)
         spawn(
             [
                 "uv",
@@ -128,15 +134,7 @@ def main() -> int:
         spawn(["npx", "vite", "--port", str(vite_port), "--strictPort"], "vite", ROOT / "app")
         for p in [*nodes.values(), fusion_port, vite_port]:
             wait_port(p, 120)
-        url = (
-            f"http://127.0.0.1:{vite_port}/?scenario=v1&duration={args.duration}&fps={args.fps}"
-            + (f"&quality={args.quality}" if args.quality else "")
-            + (f"&performance={args.performance}" if args.performance else "")
-            + (f"&tour={args.tour}" if args.tour is not None else "")
-            + (f"&stops={args.stops}" if args.stops else "")
-            + (f"&people={args.people}&seed={args.seed}" if args.people > 1 else "")
-            + (f"&characters={args.characters}" if args.characters else "")
-        )
+        url = scenario_url(args, vite_port)
         out = subprocess.run(
             ["node", "scripts/scenario.mjs", url, str(run_dir / "room.png"), str(args.timeout)],
             cwd=ROOT / "app",
@@ -147,13 +145,7 @@ def main() -> int:
         sys.stderr.write(out.stderr)
         report = json.loads(out.stdout.strip().splitlines()[-1])
     finally:
-        for p in procs:
-            p.terminate()
-        for p in procs:
-            try:
-                p.wait(10)
-            except subprocess.TimeoutExpired:
-                p.kill()
+        terminate_all(procs)
 
     checks: dict[str, bool] = {}
     if "error" not in report:
