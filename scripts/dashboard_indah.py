@@ -153,7 +153,9 @@ def _reloader(ctx: indah.Context, reload_token: indah.Signal) -> Callable[[], No
     return bump
 
 
-def _live_session(reload_token: indah.Signal, bump: Callable[[], None]) -> indah.Session:
+def _live_session(
+    context: LiveContext, reload_token: indah.Signal, bump: Callable[[], None]
+) -> indah.Session:
     def stop(_detail=None) -> None:  # indah passes the event detail
         APP.go_entry()
         bump()
@@ -163,7 +165,7 @@ def _live_session(reload_token: indah.Signal, bump: Callable[[], None]) -> indah
         APP.mode = "setup"  # the editor opens on the design that was running
         bump()
 
-    return indah.Session(build_live(APP.context, reload_token, stop, edit))
+    return indah.Session(build_live(context, reload_token, stop, edit))
 
 
 def _entry_session(
@@ -202,7 +204,7 @@ def build(ctx: indah.Context) -> indah.Session:
     reload_token = indah.Signal(0)
     bump = _reloader(ctx, reload_token)
     if APP.mode == "live" and APP.context is not None:
-        return _live_session(reload_token, bump)
+        return _live_session(APP.context, reload_token, bump)
 
     async def go_live(layout: Layout) -> str | None:
         try:
