@@ -25,12 +25,42 @@ from websockets.asyncio.client import connect
 from posesim.labels import windows, write_jsonl
 from posesim.messages import Pose2D, Skeleton3D
 from posesim.player import play
+from posesim.procs import camera_node_command, terminate_all
 from posesim.scenario_checks import baseline_for, evaluate, node_capacity_fps, regression_checks
 from posesim.scoring import score, score_by_label
 from posesim.scoring_multi import score_multi
 from run_scenario import TARGETS, free_port, wait_port
 
 ROOT = Path(__file__).resolve().parent.parent
+
+
+def render_url(args: argparse.Namespace, port: int) -> str:
+    url = f"http://127.0.0.1:{port}/?render=1&duration={args.duration}&fps={args.fps}"
+    for key in ("quality", "condition", "performance", "stops"):
+        if getattr(args, key, None):
+            url += f"&{key}={getattr(args, key)}"
+    if args.tour is not None:
+        url += f"&tour={args.tour}"
+    if getattr(args, "people", 1) > 1:
+        url += f"&people={args.people}&seed={args.seed}"
+        if getattr(args, "layout", None):
+            url += f"&layout={args.layout}"
+    return url
+
+
+def save_render(report: dict[str, Any], run_dir: Path) -> None:
+    """Write the ground truth and labels out of the render report; what is left stays in it."""
+    (run_dir / "gt.json").write_text(json.dumps(report.pop("gt_by_frame")))
+    plan = report.pop("performance_plan", None)
+    if plan:
+        (run_dir / "performance.json").write_text(json.dumps(plan, indent=1))
+    gt_people = report.pop("gt_people_by_frame", {})
+    if gt_people:
+        (run_dir / "gt_people.json").write_text(json.dumps(gt_people))
+    labels_by_frame = report.pop("labels_by_frame", {})
+    (run_dir / "labels.json").write_text(json.dumps(labels_by_frame))
+    write_jsonl(run_dir / "labels.jsonl", windows(labels_by_frame, report["fps"]))
+    (run_dir / "render.json").write_text(json.dumps(report, indent=2))
 
 
 def render(args: argparse.Namespace, run_dir: Path) -> dict[str, Any]:
@@ -45,23 +75,14 @@ def render(args: argparse.Namespace, run_dir: Path) -> dict[str, Any]:
     )
     try:
         wait_port(port, 60)
-        url = f"http://127.0.0.1:{port}/?render=1&duration={args.duration}&fps={args.fps}"
-        if args.quality:
-            url += f"&quality={args.quality}"
-        if args.condition:
-            url += f"&condition={args.condition}"
-        if args.performance:
-            url += f"&performance={args.performance}"
-        if args.tour is not None:
-            url += f"&tour={args.tour}"
-        if getattr(args, "people", 1) > 1:
-            url += f"&people={args.people}&seed={args.seed}"
-            if getattr(args, "layout", None):
-                url += f"&layout={args.layout}"
-        if args.stops:
-            url += f"&stops={args.stops}"
         out = subprocess.run(
-            ["node", "scripts/render_frames.mjs", url, str(run_dir / "frames"), str(args.timeout)],
+            [
+                "node",
+                "scripts/render_frames.mjs",
+                render_url(args, port),
+                str(run_dir / "frames"),
+                str(args.timeout),
+            ],
             cwd=ROOT / "app",
             capture_output=True,
             text=True,
@@ -70,22 +91,16 @@ def render(args: argparse.Namespace, run_dir: Path) -> dict[str, Any]:
         sys.stderr.write(out.stderr)
         report = json.loads(out.stdout.strip().splitlines()[-1])
     finally:
-        vite.terminate()
-        vite.wait(10)
+        terminate_all([vite])
     if "error" in report:
         raise SystemExit(f"render failed: {report['error']}")
-    (run_dir / "gt.json").write_text(json.dumps(report.pop("gt_by_frame")))
-    plan = report.pop("performance_plan", None)
-    if plan:
-        (run_dir / "performance.json").write_text(json.dumps(plan, indent=1))
-    gt_people = report.pop("gt_people_by_frame", {})
-    if gt_people:
-        (run_dir / "gt_people.json").write_text(json.dumps(gt_people))
-    labels_by_frame = report.pop("labels_by_frame", {})
-    (run_dir / "labels.json").write_text(json.dumps(labels_by_frame))
-    write_jsonl(run_dir / "labels.jsonl", windows(labels_by_frame, report["fps"]))
-    (run_dir / "render.json").write_text(json.dumps(report, indent=2))
+    save_render(report, run_dir)
     return report
+
+
+def node_summary(timings: list[dict[str, float]]) -> dict[str, dict[str, float]]:
+    xs = sorted(t["node_total_ms"] for t in timings if "node_total_ms" in t)
+    return {"node_total_ms": {"median_ms": xs[len(xs) // 2]}} if xs else {}
 
 
 async def replay(args: argparse.Namespace, frames_dir: Path, run_dir: Path) -> dict[str, Any]:
@@ -120,16 +135,7 @@ async def replay(args: argparse.Namespace, frames_dir: Path, run_dir: Path) -> d
 
     try:
         for cam, port in nodes.items():
-            spawn(
-                ["uv", "run", "camera-node", "--camera", cam, "--port", str(port)]
-                + [
-                    "--calibration",
-                    f"calibration/{cam}.json",
-                    "--det-interval",
-                    str(args.det_interval),
-                ],
-                cam,
-            )
+            spawn(camera_node_command(cam, port, args.det_interval), cam)
         spawn(
             ["uv", "run", "fusion", "--port", str(fusion_port), "--nodes"]
             + [f"ws://127.0.0.1:{p}/poses" for p in nodes.values()],
@@ -148,24 +154,14 @@ async def replay(args: argparse.Namespace, frames_dir: Path, run_dir: Path) -> d
             t.cancel()
         await asyncio.gather(*listeners, return_exceptions=True)
     finally:
-        for p in procs:
-            p.terminate()
-        for p in procs:
-            try:
-                p.wait(10)
-            except subprocess.TimeoutExpired:
-                p.kill()
-
-    def summary(cam: str) -> dict[str, dict[str, float]]:
-        xs = sorted(t["node_total_ms"] for t in timings[cam] if "node_total_ms" in t)
-        return {"node_total_ms": {"median_ms": xs[len(xs) // 2]}} if xs else {}
+        terminate_all(procs)
 
     return {
         "played": played,
         "skeletons": skeletons,
         "poses": poses,
         "nodes_received": {c: len(v) for c, v in timings.items()},
-        "stage_ms": {"nodes": {c: summary(c) for c in nodes}},
+        "stage_ms": {"nodes": {c: node_summary(timings[c]) for c in nodes}},
     }
 
 
